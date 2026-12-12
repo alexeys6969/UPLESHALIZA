@@ -10,66 +10,47 @@ namespace Server.Context
         {
         }
 
-        public DbSet<CourseworkAssignment> CourseworkAssignments { get; set; }
-        public DbSet<CourseworkSubmission> CourseworkSubmissions { get; set; }
-        public DbSet<AIReview> AIReviews { get; set; }
+        public DbSet<CourseworkAssignment> CourseworkAssignments =>
+            Set<CourseworkAssignment>();
+
+        public DbSet<CourseworkSubmission> CourseworkSubmissions =>
+            Set<CourseworkSubmission>();
+
+        public DbSet<AIReview> AIReviews =>
+            Set<AIReview>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
-            // --- CourseworkAssignments ---
-            modelBuilder.Entity<CourseworkAssignment>(entity =>
-            {
-                entity.ToTable("CourseworkAssignments");
-                entity.HasKey(e => e.AssignmentId);
+            modelBuilder.Entity<CourseworkAssignment>()
+                .HasMany(x => x.Submissions)
+                .WithOne(x => x.Assignment)
+                .HasForeignKey(x => x.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-                entity.Property(e => e.Title).HasMaxLength(255).IsRequired();
-                entity.Property(e => e.Description).HasColumnType("TEXT");
-                entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-            });
+            modelBuilder.Entity<CourseworkSubmission>()
+                .HasMany(x => x.AIReviews)
+                .WithOne(x => x.Submission)
+                .HasForeignKey(x => x.SubmissionId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-            // --- CourseworkSubmissions ---
-            modelBuilder.Entity<CourseworkSubmission>(entity =>
-            {
-                entity.ToTable("CourseworkSubmissions");
-                entity.HasKey(e => e.SubmissionId);
+            modelBuilder.Entity<CourseworkSubmission>()
+                .HasIndex(x => new
+                {
+                    x.AssignmentId,
+                    x.StudentId,
+                    x.VersionNumber
+                })
+                .IsUnique();
 
-                entity.Property(e => e.Status).HasMaxLength(30).IsRequired().HasDefaultValue("NotSubmitted");
-                entity.Property(e => e.Grade).HasColumnType("decimal(5,2)");
-                entity.Property(e => e.FilePath).HasMaxLength(500);
-                entity.Property(e => e.VersionNumber).HasDefaultValue(1);
-                entity.Property(e => e.TeacherComment).HasColumnType("TEXT");
-                entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            modelBuilder.Entity<AIReview>()
+                .Property(x => x.AIScore)
+                .HasPrecision(5, 2);
 
-                entity.HasIndex(e => new { e.AssignmentId, e.StudentId, e.VersionNumber })
-                      .IsUnique();
-
-                entity.HasIndex(e => e.StudentId);
-                entity.HasIndex(e => e.Status);
-
-                entity.HasOne(e => e.Assignment)
-                      .WithMany(a => a.Submissions)
-                      .HasForeignKey(e => e.AssignmentId)
-                      .OnDelete(DeleteBehavior.Cascade);
-            });
-
-            // --- AIReviews ---
-            modelBuilder.Entity<AIReview>(entity =>
-            {
-                entity.ToTable("AIReviews");
-                entity.HasKey(e => e.ReviewId);
-
-                entity.Property(e => e.AIScore).HasColumnType("decimal(5,2)");
-                entity.Property(e => e.FeedbackText).HasColumnType("TEXT");
-                entity.Property(e => e.AIModelUsed).HasMaxLength(100);
-                entity.Property(e => e.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                entity.HasOne(e => e.Submission)
-                      .WithMany(s => s.AIReviews)
-                      .HasForeignKey(e => e.SubmissionId)
-                      .OnDelete(DeleteBehavior.Cascade);
-            });
+            modelBuilder.Entity<CourseworkSubmission>()
+                .Property(x => x.Grade)
+                .HasPrecision(5, 2);
         }
     }
 }
