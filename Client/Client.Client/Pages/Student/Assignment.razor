@@ -1,0 +1,37 @@
+﻿@page "/student/assignment/{Id:int}"
+@layout StudentLayout
+
+<div class="breadcrumbs"><a href="/student">Дисциплины</a> / Маркетинг: Дипломный проект</div>
+<header><h1>Маркетинг: Дипломный проект</h1></header>
+<div class="card">
+    <div class="info-row">
+        <div class="info-item"><label>Дисциплина</label><div>Маркетинг</div></div>
+        <div class="info-item"><label>Преподаватель</label><div>Смирнова А.В.</div></div>
+        <div class="info-item"><label>Дедлайн</label><div>25 декабря 2024</div></div>
+    </div>
+    <span class="badge badge-warn">Ожидает сдачи</span>
+</div>
+<div class="grid grid-2" style="margin-top:16px">
+    <div class="card">
+        <h3>Загрузка работы</h3>
+        <div class="upload-zone">
+            <div class="icon">☁</div>
+            <p>Перетащите PDF или DOCX сюда<br>или нажмите для выбора</p>
+            <div class="hint">PDF, DOCX до 20 МБ</div>
+        </div>
+        <div class="actions"><button class="btn btn-primary">Отправить на проверку</button></div>
+    </div>
+    <div class="card">
+        <h3>История загрузок</h3>
+        <div class="history-item">
+            <div class="file"><div class="ico">📄</div><div><div>v2 — kursovaya_final.pdf</div><div class="date">14 дек, 14:30</div></div></div>
+            <span class="badge badge-warn">На проверке</span>
+            <a href="/student/feedback/1" class="btn btn-outline" style="padding:6px 12px;font-size:12px">Отзыв</a>
+        </div>
+        <div class="history-item">
+            <div class="file"><div class="ico">📄</div><div><div>v1 — draft_v1.pdf</div><div class="date">10 дек, 09:15</div></div></div>
+            <span class="badge badge-danger">Требует исправлений</span>
+            <a href="/student/feedback/2" class="btn btn-outline" style="padding:6px 12px;font-size:12px">Отзыв</a>
+        </div>
+    </div>
+</div>

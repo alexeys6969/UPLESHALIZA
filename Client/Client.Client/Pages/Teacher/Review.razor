@@ -1,0 +1,26 @@
+﻿@page "/teacher/review/{Id:int}"
+@layout TeacherLayout
+
+<div class="breadcrumbs"><a href="/teacher">Задания</a> / <a href="/teacher/assignment/1">Задание</a> / Отзыв Иванову И.И.</div>
+<header><h1>Отзыв на работу v2</h1></header>
+<div class="grid grid-2">
+    <div>
+        <div class="card" style="margin-bottom:16px">
+            <h3>Оценка ИИ</h3>
+            <div class="feedback-block"><h4>AI Score</h4><div class="score">85 / 100</div><div class="text">Структура логична, но стоит расширить выводы.</div></div>
+        </div>
+        <div class="card">
+            <h3>Ваш комментарий</h3>
+            <label style="font-size:12px;color:var(--muted)">Текст комментария</label>
+            <textarea placeholder="Напишите обратную связь студенту..."></textarea>
+            <label style="font-size:12px;color:var(--muted);margin:16px 0 6px;display:block">Оценка (0–100)</label>
+            <input type="text" value="88" />
+            <div class="actions"><button class="btn btn-primary">Сохранить и опубликовать</button></div>
+        </div>
+    </div>
+    <div class="card">
+        <h3>История комментариев</h3>
+        <div class="comment-item"><div class="meta">15 дек 2024, 10:20</div><div class="text">Добавьте раздел 4.3 с кейсами.</div></div>
+        <div class="comment-item"><div class="meta">12 дек 2024, 16:45</div><div class="text">Доработайте выводы.</div></div>
+    </div>
+</div>
