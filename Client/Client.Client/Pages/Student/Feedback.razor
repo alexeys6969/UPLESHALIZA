@@ -1,0 +1,27 @@
+﻿@page "/student/feedback/{Id:int}"
+@layout StudentLayout
+
+<div class="breadcrumbs"><a href="/student">Дисциплины</a> / <a href="/student/assignment/1">Задание</a> / Отзыв v2</div>
+<header><h1>Обратная связь</h1></header>
+<div class="grid grid-2">
+    <div>
+        <div class="card" style="margin-bottom:16px">
+            <h3>Оценка ИИ</h3>
+            <div class="feedback-block">
+                <h4>AI Score</h4><div class="score">85 / 100</div>
+                <div class="text">Структура логична, но стоит расширить выводы и добавить кейсы.</div>
+            </div>
+        </div>
+        <div class="card">
+            <h3>Комментарии преподавателя</h3>
+            <div class="comment-item"><div class="meta">Смирнова А.В. · 15 дек, 10:20</div><div class="text">Добавьте раздел 4.3 с кейсами.</div></div>
+            <div class="comment-item"><div class="meta">Смирнова А.В. · 12 дек, 16:45</div><div class="text">Доработайте выводы.</div></div>
+        </div>
+    </div>
+    <div class="card">
+        <h3>Информация о работе</h3>
+        <div class="info-item" style="margin-bottom:12px"><label>Версия</label><div>v2</div></div>
+        <div class="info-item" style="margin-bottom:12px"><label>Статус</label><div><span class="badge badge-warn">На проверке</span></div></div>
+        <a href="#" class="btn btn-outline" style="margin-top:16px;width:100%;text-align:center">Скачать файл</a>
+    </div>
+</div>
