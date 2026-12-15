@@ -2,85 +2,69 @@
 
 @using WebClient.DTO.Auth
 @using WebClient.Services
-@inject AuthService AuthService
-@inject NavigationManager Navigation
+@inject AuthService Auth
+@inject NavigationManager Nav
 
 <div class="login-wrap">
     <div class="login-sidebar">
+        <div class="logo">🚀</div>
         <h1>КУРСОВЫЕ</h1>
     </div>
-
     <div class="login-form">
         <div class="login-card">
             <h2>Вход</h2>
 
-            <form @onsubmit="LoginAsync"
-                  @onsubmit:preventDefault="true">
+            @if (!string.IsNullOrEmpty(Error))
+            {
+                <div style="color:#c0392b;font-size:13px;margin-bottom:16px">@Error</div>
+            }
 
-                <label>Логин</label>
-                <input type="email"
-                       placeholder="student@university.ru"
-                       @bind="Email"
-                       required />
+            <label>Email</label>
+            <input type="email" @bind="Email" placeholder="student@university.ru" />
 
-                <label>Пароль</label>
-                <input type="password"
-                       placeholder="Введите пароль"
-                       @bind="Password"
-                       required />
+            <label>Пароль</label>
+            <input type="password" @bind="Password" />
 
-                @if (!string.IsNullOrEmpty(ErrorMessage))
-                {
-                    <p class="login-error">@ErrorMessage</p>
-                }
-
-                <button type="submit" disabled="@IsLoading">
-                    @(IsLoading ? "Входим..." : "Войти")
-                </button>
-            </form>
+            <button @onclick="HandleLogin" disabled="@IsLoading">
+                @(IsLoading ? "Вход..." : "Войти")
+            </button>
         </div>
     </div>
 </div>
 
 @code {
-    private string Email { get; set; } = string.Empty;
-
-    private string Password { get; set; } = string.Empty;
-
-    private string? ErrorMessage { get; set; }
-
+    private string Email { get; set; } = "";
+    private string Password { get; set; } = "";
+    private string? Error { get; set; }
     private bool IsLoading { get; set; }
 
-    private async Task LoginAsync()
+    private async Task HandleLogin()
     {
-        if (IsLoading)
-            return;
-
-        ErrorMessage = null;
+        Error = null;
         IsLoading = true;
 
-        try
-        {
-            var loginDto = new LoginDto
+        var (data, error) = await Auth.LoginAsync(new DTO.Auth.LoginDto
             {
-                Email = Email.Trim(),
+                Email = Email,
                 Password = Password
-            };
+            });
 
-            var result = await AuthService.LoginAsync(loginDto);
+        IsLoading = false;
 
-            if (result.Data == null)
-            {
-                ErrorMessage = result.Error;
-                return;
-            }
-
-            // Пока после входа открываем главную страницу.
-            Navigation.NavigateTo("/");
-        }
-        finally
+        if (error != null)
         {
-            IsLoading = false;
+            Error = error;
+            return;
+        }
+
+        // Редирект по роли
+        if (data!.User.IsStudent)
+        {
+            Nav.NavigateTo("/student", forceLoad: true);
+        }
+        else
+        {
+            Nav.NavigateTo("/teacher", forceLoad: true);
         }
     }
 }

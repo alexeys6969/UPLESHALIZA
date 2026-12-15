@@ -19,5 +19,6 @@ builder.Services.AddScoped(sp => new HttpClient
 });
 
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<CurrentUser>();
 
 await builder.Build().RunAsync();
