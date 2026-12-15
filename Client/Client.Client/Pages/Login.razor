@@ -1,17 +1,86 @@
 ﻿@page "/login"
 
+@using WebClient.DTO.Auth
+@using WebClient.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
 <div class="login-wrap">
     <div class="login-sidebar">
         <h1>КУРСОВЫЕ</h1>
     </div>
+
     <div class="login-form">
         <div class="login-card">
             <h2>Вход</h2>
-            <label>Логин</label>
-            <input type="text" placeholder="student@university.ru" />
-            <label>Пароль</label>
-            <input type="password" />
-            <button>Войти</button>
+
+            <form @onsubmit="LoginAsync"
+                  @onsubmit:preventDefault="true">
+
+                <label>Логин</label>
+                <input type="email"
+                       placeholder="student@university.ru"
+                       @bind="Email"
+                       required />
+
+                <label>Пароль</label>
+                <input type="password"
+                       placeholder="Введите пароль"
+                       @bind="Password"
+                       required />
+
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <p class="login-error">@ErrorMessage</p>
+                }
+
+                <button type="submit" disabled="@IsLoading">
+                    @(IsLoading ? "Входим..." : "Войти")
+                </button>
+            </form>
         </div>
     </div>
 </div>
+
+@code {
+    private string Email { get; set; } = string.Empty;
+
+    private string Password { get; set; } = string.Empty;
+
+    private string? ErrorMessage { get; set; }
+
+    private bool IsLoading { get; set; }
+
+    private async Task LoginAsync()
+    {
+        if (IsLoading)
+            return;
+
+        ErrorMessage = null;
+        IsLoading = true;
+
+        try
+        {
+            var loginDto = new LoginDto
+            {
+                Email = Email.Trim(),
+                Password = Password
+            };
+
+            var result = await AuthService.LoginAsync(loginDto);
+
+            if (result.Data == null)
+            {
+                ErrorMessage = result.Error;
+                return;
+            }
+
+            // Пока после входа открываем главную страницу.
+            Navigation.NavigateTo("/");
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+}
