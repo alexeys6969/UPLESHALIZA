@@ -57,6 +57,12 @@ namespace WebClient.Services
                     System.Text.Json.JsonSerializer.Serialize(result.User)
                 );
 
+                await _js.InvokeVoidAsync(
+                    "sessionStorage.setItem",
+                    "studentProfile",
+                    System.Text.Json.JsonSerializer.Serialize(result.Student)
+                );
+
                 return (result, null);
             }
             catch (HttpRequestException)
