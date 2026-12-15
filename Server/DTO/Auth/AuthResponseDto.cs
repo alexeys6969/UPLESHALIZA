@@ -4,18 +4,20 @@
     {
         public string Token { get; set; } = null!;
         public DateTime ExpiresAt { get; set; }
-        public AuthUserDto User { get; set; } = null!;
+        public AuthUserDto User { get; set; } = new();
+        public StudentProfileDto? Student { get; set; }
     }
     public class AuthUserDto
     {
         public int Id { get; set; }
-        public string Email { get; set; } = null!;
-        public string Role { get; set; } = null!;
-        public string FullName { get; set; } = null!;
+        public string Email { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
         public int? ApplicantId { get; set; }
         public int? EmployeeId { get; set; }
         public bool IsStudent { get; set; }
     }
+
     public class StudentProfileDto
     {
         public int Id { get; set; }
