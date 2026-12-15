@@ -4,6 +4,10 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
+using System.Net;
+using System.Net.Http.Json;
+using System.Linq;
+using Server.DTO.Auth;
 
 namespace Server.Services
 {
@@ -20,44 +24,84 @@ namespace Server.Services
             _configuration = configuration;
         }
 
+
         public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
         {
-            // Отправляем email и пароль удалённому API.
             var response = await _httpClient.PostAsJsonAsync(
                 "Auth/token",
                 dto
             );
 
-            // Неверные учётные данные.
             if (response.StatusCode == HttpStatusCode.Unauthorized ||
                 response.StatusCode == HttpStatusCode.BadRequest)
             {
                 return null;
             }
 
-            // Другие ошибки удалённого API.
             response.EnsureSuccessStatusCode();
 
             var remoteResponse =
                 await response.Content.ReadFromJsonAsync<RemoteAuthResponseDto>();
 
             if (remoteResponse?.User == null ||
-                string.IsNullOrWhiteSpace(remoteResponse.User.Role))
+                string.IsNullOrWhiteSpace(remoteResponse.Token))
             {
                 throw new InvalidOperationException(
-                    "Удалённый API вернул некорректные данные пользователя."
+                    "Удалённый API вернул некорректные данные."
                 );
             }
 
             var user = remoteResponse.User;
 
-            // Не разрешаем вход заблокированным аккаунтам.
             if (!user.IsActive)
-            {
                 return null;
+
+            StudentProfileDto? studentProfile = null;
+
+            // Если пользователь является студентом,
+            // получаем его профиль из удалённой системы.
+            if (user.IsStudent)
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    "Students"
+                );
+
+                request.Headers.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue(
+                        "Bearer",
+                        remoteResponse.Token
+                    );
+
+                using var studentsResponse =
+                    await _httpClient.SendAsync(request);
+
+                studentsResponse.EnsureSuccessStatusCode();
+
+                var students =
+                    await studentsResponse.Content
+                        .ReadFromJsonAsync<List<RemoteStudentDto>>();
+
+                var student = students?
+                    .FirstOrDefault(s => s.UserId == user.Id);
+
+                if (student != null)
+                {
+                    studentProfile = new StudentProfileDto
+                    {
+                        Id = student.Id,
+                        UserId = student.UserId,
+                        FullName = student.FullName,
+                        Email = student.Email,
+                        Phone = student.Phone,
+                        IsStudent = student.IsStudent,
+                        LivesInDormitory = student.LivesInDormitory,
+                        GroupId = student.GroupId,
+                        GroupName = student.GroupName
+                    };
+                }
             }
 
-            // Создаём собственный JWT.
             var token = GenerateJwtToken(user);
 
             return new AuthResponseDto
@@ -74,9 +118,12 @@ namespace Server.Services
                     ApplicantId = user.ApplicantId,
                     EmployeeId = user.EmployeeId,
                     IsStudent = user.IsStudent
-                }
+                },
+
+                Student = studentProfile
             };
         }
+
 
         private string GenerateJwtToken(RemoteUserDto user)
         {
