@@ -1,17 +1,55 @@
-﻿@inherits LayoutComponentBase
+﻿@using WebClient.Services
+@inherits LayoutComponentBase
+@inject CurrentUser CurrentUser
+@inject NavigationManager Nav
+
 <div class="layout">
     <aside class="sidebar">
-        <div class="brand">КУРСОВЫЕ</div>
+        <div class="brand"><span>🚀</span> КУРСОВЫЕ</div>
         <nav>
-            <a href="/student" class="active">Главная</a>
-            <a href="#">Работы</a>
-            <a href="#">Календарь</a>
-            <a href="#">Настройки</a>
+            <a href="/student" class="@ActiveClass("/student")">Главная</a>
+            <a href="/student/work" class="@ActiveClass("/student/work")">Работы</a>
         </nav>
         <div class="user">
-            <div class="avatar">А</div>
-            <div>Алекс<br><span style="opacity:.6;font-size:11px">Студент</span></div>
+            <div class="avatar">@Initials</div>
+            <div>
+                @DisplayName
+                <br>
+                <span style="opacity:.6;font-size:11px">Студент</span>
+            </div>
         </div>
     </aside>
     <main class="main">@Body</main>
 </div>
+
+@code {
+    private string DisplayName { get; set; } = "Загрузка...";
+    private string Initials { get; set; } = "?";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await CurrentUser.GetUserAsync();
+        if (user != null)
+        {
+            DisplayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Email : user.FullName;
+            Initials = GetInitials(DisplayName);
+        }
+        else
+        {
+            DisplayName = "Гость";
+            Nav.NavigateTo("/login");
+        }
+    }
+
+    private string ActiveClass(string path) =>
+        Nav.Uri.Contains(path, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+
+    private static string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            ? $"{parts[0][0]}{parts[1][0]}".ToUpper()
+            : name[..Math.Min(2, name.Length)].ToUpper();
+    }
+}
