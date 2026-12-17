@@ -1,0 +1,177 @@
+﻿@page "/teacher/audit-logs"
+@layout TeacherLayout
+@inject AuditService AuditService
+
+<div class="breadcrumbs">
+    <a href="/teacher">Главная</a> / Журнал действий
+</div>
+<header><h1>Журнал действий</h1></header>
+
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">Загрузка...</div>
+}
+else
+{
+    @if (Stats.Any())
+    {
+        <div class="card" style="margin-bottom:16px">
+            <h3>Активность за 7 дней</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+                @foreach (var s in Stats)
+                {
+                    <div style="background:var(--mint-soft);padding:6px 12px;border-radius:8px;font-size:13px">
+                        <strong>@s.Count</strong> @FormatAction(s.Action)
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px">
+            <h3 style="margin:0">Последние события</h3>
+            <select @bind="FilterAction" @bind:after="LoadData"
+                    style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px">
+                <option value="">Все действия</option>
+                <option value="Login">Входы</option>
+                <option value="POST_coursework-assignments">Создание заданий</option>
+                <option value="PUT_coursework-assignments">Изменение заданий</option>
+                <option value="DELETE_coursework-assignments">Удаление заданий</option>
+                <option value="POST_coursework-submissions">Загрузка работ</option>
+                <option value="PATCH_coursework-submissions">Оценка / статус</option>
+                <option value="PUT_coursework-submissions">Изменение работ</option>
+                <option value="POST_ai-reviews">AI-проверки</option>
+            </select>
+        </div>
+
+        @if (!Logs.Any())
+        {
+            <div style="color:var(--muted);padding:20px;text-align:center">Событий не найдено</div>
+        }
+        else
+        {
+            <div style="overflow-x:auto">
+                <table style="width:100%;border-collapse:collapse;font-size:13px">
+                    <thead>
+                        <tr style="border-bottom:2px solid var(--border);text-align:left">
+                            <th style="padding:10px">Время</th>
+                            <th style="padding:10px">Действие</th>
+                            <th style="padding:10px">Пользователь</th>
+                            <th style="padding:10px">Метод</th>
+                            <th style="padding:10px">Путь</th>
+                            <th style="padding:10px">Статус</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Logs)
+                        {
+                            <tr style="border-bottom:1px solid var(--border)">
+                                <td style="padding:10px;color:var(--muted);white-space:nowrap">
+                                    @log.CreatedAt.ToString("dd.MM HH:mm")
+                                </td>
+                                <td style="padding:10px">
+                                    <span class="badge badge-mint">@FormatAction(log.Action)</span>
+                                </td>
+                                <td style="padding:10px">
+                                    @if (log.UserId.HasValue)
+                                    {
+                                        <div>@(log.UserName ?? $"Пользователь #{log.UserId}")</div>
+                                        <div style="color:var(--muted);font-size:11px">
+                                            @(log.UserRole == "Student" ? "студент" : log.UserRole == "Teacher" ? "преподаватель" : log.UserRole)
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--muted)">— (не авторизован)</span>
+                                    }
+                                </td>
+                                <td style="padding:10px;font-family:monospace;font-weight:600;color:var(--burgundy)">
+                                    @log.HttpMethod
+                                </td>
+                                <td style="padding:10px;font-family:monospace;font-size:12px">
+                                    @log.RequestPath
+                                </td>
+                                <td style="padding:10px">
+                                    <span class="badge @GetStatusClass(log.StatusCode)">@log.StatusCode</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+                <div style="color:var(--muted);font-size:13px">Всего событий: @Total</div>
+                <div style="display:flex;gap:8px">
+                    <button class="btn btn-outline" style="padding:8px 16px;font-size:13px"
+                            disabled="@(Page <= 1)" @onclick="() => GoToPage(Page - 1)">
+                        Назад
+                    </button>
+                    <button class="btn btn-outline" style="padding:8px 16px;font-size:13px"
+                            disabled="@(Logs.Count < PageSize)" @onclick="() => GoToPage(Page + 1)">
+                        Вперёд
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<AuditLogDto> Logs { get; set; } = new();
+    private List<AuditStatDto> Stats { get; set; } = new();
+    private bool Loading { get; set; } = true;
+    private int Page { get; set; } = 1;
+    private int PageSize { get; set; } = 50;
+    private int Total { get; set; }
+    private string FilterAction { get; set; } = "";
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        Loading = true;
+        try
+        {
+            var result = await AuditService.GetLogsAsync(Page, PageSize, FilterAction);
+            Logs = result.Items;
+            Total = result.Total;
+
+            if (Page == 1 && string.IsNullOrEmpty(FilterAction))
+                Stats = await AuditService.GetStatsAsync();
+        }
+        catch { Logs = new(); }
+        finally { Loading = false; }
+    }
+
+    private void GoToPage(int page)
+    {
+        Page = page;
+        _ = LoadData();
+    }
+
+    private static string FormatAction(string action) => action switch
+    {
+        "Login" => "Вход",
+        "Logout" => "Выход",
+        "POST_coursework-assignments" => "Создание задания",
+        "PUT_coursework-assignments" => "Изменение задания",
+        "DELETE_coursework-assignments" => "Удаление задания",
+        "POST_coursework-submissions" => "Загрузка работы",
+        "PUT_coursework-submissions" => "Изменение работы",
+        "PATCH_coursework-submissions" => "Оценка / статус",
+        "DELETE_coursework-submissions" => "Удаление работы",
+        "POST_ai-reviews" => "AI-проверка",
+        "DELETE_ai-reviews" => "Удаление AI-проверки",
+        _ => action
+    };
+
+    private static string GetStatusClass(int? code) => code switch
+    {
+        >= 200 and < 300 => "badge-ok",
+        >= 400 and < 500 => "badge-warn",
+        >= 500 => "badge-danger",
+        _ => "badge-mint"
+    };
+}

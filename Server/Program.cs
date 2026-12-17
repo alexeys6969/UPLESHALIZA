@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Server.Context;
+using Server.Middleware;
 using Server.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -107,6 +108,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 builder.Services.AddCors(options =>
 {
@@ -132,6 +134,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AuditMiddleware>();
 
 app.MapControllers();
 
