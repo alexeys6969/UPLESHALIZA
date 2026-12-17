@@ -1,5 +1,7 @@
-﻿using Microsoft.JSInterop;
+﻿
+using System.Net;
 using System.Net.Http.Json;
+using Microsoft.JSInterop;
 using WebClient.DTO.Auth;
 
 namespace WebClient.Services
@@ -7,16 +9,18 @@ namespace WebClient.Services
     public class AuthService
     {
         private readonly HttpClient _httpClient;
-        private readonly IJSRuntime _js;
+        private readonly IJSRuntime _jsRuntime;
 
-        public AuthService(HttpClient httpClient, IJSRuntime js)
+        public AuthService(
+            HttpClient httpClient,
+            IJSRuntime jsRuntime)
         {
             _httpClient = httpClient;
-            _js = js;
+            _jsRuntime = jsRuntime;
         }
 
-        public async Task<(AuthResponseDto? Data, string? Error)>
-            LoginAsync(LoginDto dto)
+        public async Task<(AuthResponseDto? Data, string? Error)> LoginAsync(
+            LoginDto dto)
         {
             try
             {
@@ -25,14 +29,19 @@ namespace WebClient.Services
                     dto
                 );
 
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    return (null, "Неверный логин или пароль.");
+                }
+
+                if (response.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    return (null, "Проверьте правильность введённых данных.");
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
-                    if ((int)response.StatusCode == 401)
-                    {
-                        return (null, "Неверный email или пароль.");
-                    }
-
-                    return (null, $"Ошибка сервера: {(int)response.StatusCode}.");
+                    return (null, "Ошибка сервера. Попробуйте позже.");
                 }
 
                 var result = await response.Content
@@ -43,24 +52,17 @@ namespace WebClient.Services
                     return (null, "Сервер вернул некорректный ответ.");
                 }
 
-                // Сохраняем JWT до закрытия вкладки браузера.
-                await _js.InvokeVoidAsync(
+                // Сохраняем JWT нашего сервера.
+                await _jsRuntime.InvokeVoidAsync(
                     "sessionStorage.setItem",
                     "authToken",
                     result.Token
                 );
 
-                // Сохраняем информацию о пользователе.
-                await _js.InvokeVoidAsync(
+                await _jsRuntime.InvokeVoidAsync(
                     "sessionStorage.setItem",
                     "authUser",
                     System.Text.Json.JsonSerializer.Serialize(result.User)
-                );
-
-                await _js.InvokeVoidAsync(
-                    "sessionStorage.setItem",
-                    "studentProfile",
-                    System.Text.Json.JsonSerializer.Serialize(result.Student)
                 );
 
                 return (result, null);
@@ -73,28 +75,16 @@ namespace WebClient.Services
             {
                 return (null, "Время ожидания ответа сервера истекло.");
             }
-            catch (Exception)
-            {
-                return (null, "Произошла ошибка при авторизации.");
-            }
-        }
-
-        public async Task<string?> GetTokenAsync()
-        {
-            return await _js.InvokeAsync<string?>(
-                "sessionStorage.getItem",
-                "authToken"
-            );
         }
 
         public async Task LogoutAsync()
         {
-            await _js.InvokeVoidAsync(
+            await _jsRuntime.InvokeVoidAsync(
                 "sessionStorage.removeItem",
                 "authToken"
             );
 
-            await _js.InvokeVoidAsync(
+            await _jsRuntime.InvokeVoidAsync(
                 "sessionStorage.removeItem",
                 "authUser"
             );

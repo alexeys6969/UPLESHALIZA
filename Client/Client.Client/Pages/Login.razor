@@ -9,17 +9,22 @@
     <div class="login-sidebar">
         <h1>КУРСОВЫЕ</h1>
     </div>
+
     <div class="login-form">
         <div class="login-card">
             <h2>Вход</h2>
 
             @if (!string.IsNullOrEmpty(Error))
             {
-                <div style="color:#c0392b;font-size:13px;margin-bottom:16px">@Error</div>
+                <div style="color:#c0392b;font-size:13px;margin-bottom:16px">
+                    @Error
+                </div>
             }
 
             <label>Email</label>
-            <input type="email" @bind="Email" placeholder="student@university.ru" />
+            <input type="email"
+                   @bind="Email"
+                   placeholder="student@university.ru" />
 
             <label>Пароль</label>
             <input type="password" @bind="Password" />
@@ -40,13 +45,21 @@
     private async Task HandleLogin()
     {
         Error = null;
+
+        if (string.IsNullOrWhiteSpace(Email) ||
+            string.IsNullOrWhiteSpace(Password))
+        {
+            Error = "Введите email и пароль.";
+            return;
+        }
+
         IsLoading = true;
 
-        var (data, error) = await Auth.LoginAsync(new DTO.Auth.LoginDto
-            {
-                Email = Email,
-                Password = Password
-            });
+        var (data, error) = await Auth.LoginAsync(new LoginDto
+        {
+            Email = Email,
+            Password = Password
+        });
 
         IsLoading = false;
 
@@ -56,7 +69,6 @@
             return;
         }
 
-        // Редирект по роли
         if (data!.User.IsStudent)
         {
             Nav.NavigateTo("/student", forceLoad: true);

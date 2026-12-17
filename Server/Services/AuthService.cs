@@ -1,12 +1,10 @@
-﻿using Microsoft.IdentityModel.Tokens;
-using Server.DTO.Auth;
+﻿
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
-using System.Net;
-using System.Net.Http.Json;
-using System.Linq;
+using Microsoft.IdentityModel.Tokens;
 using Server.DTO.Auth;
 
 namespace Server.Services
@@ -24,14 +22,15 @@ namespace Server.Services
             _configuration = configuration;
         }
 
-
         public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
         {
+            // Отправляем логин и пароль коллегам.
             var response = await _httpClient.PostAsJsonAsync(
                 "Auth/token",
                 dto
             );
 
+            // Неверный логин или пароль.
             if (response.StatusCode == HttpStatusCode.Unauthorized ||
                 response.StatusCode == HttpStatusCode.BadRequest)
             {
@@ -40,6 +39,7 @@ namespace Server.Services
 
             response.EnsureSuccessStatusCode();
 
+            // Получаем ответ внешнего API.
             var remoteResponse =
                 await response.Content.ReadFromJsonAsync<RemoteAuthResponseDto>();
 
@@ -56,52 +56,7 @@ namespace Server.Services
             if (!user.IsActive)
                 return null;
 
-            StudentProfileDto? studentProfile = null;
-
-            // Если пользователь является студентом,
-            // получаем его профиль из удалённой системы.
-            if (user.IsStudent)
-            {
-                using var request = new HttpRequestMessage(
-                    HttpMethod.Get,
-                    "Students"
-                );
-
-                request.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue(
-                        "Bearer",
-                        remoteResponse.Token
-                    );
-
-                using var studentsResponse =
-                    await _httpClient.SendAsync(request);
-
-                studentsResponse.EnsureSuccessStatusCode();
-
-                var students =
-                    await studentsResponse.Content
-                        .ReadFromJsonAsync<List<RemoteStudentDto>>();
-
-                var student = students?
-                    .FirstOrDefault(s => s.UserId == user.Id);
-
-                if (student != null)
-                {
-                    studentProfile = new StudentProfileDto
-                    {
-                        Id = student.Id,
-                        UserId = student.UserId,
-                        FullName = student.FullName,
-                        Email = student.Email,
-                        Phone = student.Phone,
-                        IsStudent = student.IsStudent,
-                        LivesInDormitory = student.LivesInDormitory,
-                        GroupId = student.GroupId,
-                        GroupName = student.GroupName
-                    };
-                }
-            }
-
+            // Генерируем собственный JWT.
             var token = GenerateJwtToken(user);
 
             return new AuthResponseDto
@@ -118,12 +73,9 @@ namespace Server.Services
                     ApplicantId = user.ApplicantId,
                     EmployeeId = user.EmployeeId,
                     IsStudent = user.IsStudent
-                },
-
-                Student = studentProfile
+                }
             };
         }
-
 
         private string GenerateJwtToken(RemoteUserDto user)
         {
@@ -148,9 +100,18 @@ namespace Server.Services
 
             var claims = new List<Claim>
             {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role),
+                new Claim(
+                    ClaimTypes.NameIdentifier,
+                    user.Id.ToString()
+                ),
+                new Claim(
+                    ClaimTypes.Email,
+                    user.Email
+                ),
+                new Claim(
+                    ClaimTypes.Role,
+                    user.Role
+                ),
                 new Claim(
                     ClaimTypes.Name,
                     user.FullName ?? user.DisplayName ?? ""
@@ -173,15 +134,17 @@ namespace Server.Services
                 ));
             }
 
-            var token = new JwtSecurityToken(
+            var expiresAt = DateTime.UtcNow.AddHours(2);
+
+            var jwt = new JwtSecurityToken(
                 issuer: issuer,
                 audience: audience,
                 claims: claims,
-                expires: DateTime.UtcNow.AddHours(2),
+                expires: expiresAt,
                 signingCredentials: credentials
             );
 
-            return new JwtSecurityTokenHandler().WriteToken(token);
+            return new JwtSecurityTokenHandler().WriteToken(jwt);
         }
     }
 }
