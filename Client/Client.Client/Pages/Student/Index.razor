@@ -1,16 +1,136 @@
 ﻿@page "/student"
 @layout StudentLayout
+@inject Services.CurrentUser CurrentUser
+@inject NavigationManager Nav
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject Services.CurrentUser сurrentUser
+@inject NavigationManager Nav
 
-<div class="breadcrumbs">Главная</div>
-<header><h1>Мои дисциплины</h1></header>
-<div class="grid grid-3">
-    <a href="/student/assignment/1" class="discipline-card">
-        <h3>Маркетинг</h3><div class="meta">Курсовых: 2</div><span class="count">Открыть →</span>
-    </a>
-    <a href="/student/assignment/2" class="discipline-card">
-        <h3>Квантовая физика</h3><div class="meta">Курсовых: 1</div><span class="count">Открыть →</span>
-    </a>
-    <a href="/student/assignment/3" class="discipline-card">
-        <h3>Современная литература</h3><div class="meta">Курсовых: 3</div><span class="count">Открыть →</span>
-    </a>
-</div>
+@if (IsChecking)
+{
+    <p>Проверка авторизации...</p>
+}
+else
+{
+    <div class="breadcrumbs">Главная</div>
+
+    <header>
+        <h1>Мои дисциплины</h1>
+    </header>
+
+    <div class="grid grid-3">
+        <a href="/student/assignment/1" class="discipline-card">
+            <h3>Маркетинг</h3>
+            <div class="meta">Курсовых: 2</div>
+            <span class="count">Открыть →</span>
+        </a>
+
+        <a href="/student/assignment/2" class="discipline-card">
+            <h3>Квантовая физика</h3>
+            <div class="meta">Курсовых: 1</div>
+            <span class="count">Открыть →</span>
+        </a>
+
+        <a href="/student/assignment/3" class="discipline-card">
+            <h3>Современная литература</h3>
+            <div class="meta">Курсовых: 3</div>
+            <span class="count">Открыть →</span>
+        </a>
+    </div>
+}
+
+@code {
+    private bool IsChecking { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsChecking = true;
+
+        var token = await CurrentUser.GetTokenAsync();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "api/auth/me"
+        );
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Http.SendAsync(request);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            CurrentUser.ClearCache();
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var user = await response.Content.ReadFromJsonAsync<UserInfo>();
+
+        if (user == null)
+        {
+            CurrentUser.ClearCache();
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        IsChecking = false;
+    }
+
+    private async Task CheckAuthorization()
+    {
+        var token = await CurrentUser.GetTokenAsync();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "api/auth/me"
+        );
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Http.SendAsync(request);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            сurrentUser.ClearCache();
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var user = await response.Content.ReadFromJsonAsync<UserInfo>();
+
+        if (user == null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        // Данные пользователя получены с нашего сервера.
+    }
+    public class UserInfo
+    {
+        public string? Id { get; set; }
+        public string? Email { get; set; }
+        public string? FullName { get; set; }
+        public string? Role { get; set; }
+        public string? ApplicantId { get; set; }
+        public string? EmployeeId { get; set; }
+    }
+}
+
+

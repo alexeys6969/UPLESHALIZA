@@ -1,6 +1,8 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Server.DTO.Auth;
 using Server.Services;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace Server.Controllers
 {
@@ -66,6 +68,24 @@ namespace Server.Controllers
                     new { message = "Удалённая система вернула некорректный ответ." }
                 );
             }
+        }
+
+        /// <summary>
+        /// Получает информацию о текущем авторизованном пользователе.
+        /// </summary>
+        [Authorize]
+        [HttpGet("me")]
+        public IActionResult GetCurrentUser()
+        {
+            return Ok(new
+            {
+                Id = User.FindFirst(ClaimTypes.NameIdentifier)?.Value,
+                Email = User.FindFirst(ClaimTypes.Email)?.Value,
+                FullName = User.FindFirst(ClaimTypes.Name)?.Value,
+                Role = User.FindFirst(ClaimTypes.Role)?.Value,
+                ApplicantId = User.FindFirst("applicantId")?.Value,
+                EmployeeId = User.FindFirst("employeeId")?.Value
+            });
         }
     }
 }

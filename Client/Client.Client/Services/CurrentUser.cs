@@ -1,4 +1,5 @@
-﻿using Microsoft.JSInterop;
+﻿
+using Microsoft.JSInterop;
 using System.Text.Json;
 using WebClient.DTO.Auth;
 
@@ -16,21 +17,47 @@ namespace WebClient.Services
 
         public async Task<AuthUserDto?> GetUserAsync()
         {
-            if (_cachedUser != null) return _cachedUser;
+            if (_cachedUser != null)
+                return _cachedUser;
 
-            var json = await _js.InvokeAsync<string?>("sessionStorage.getItem", "authUser");
-            if (string.IsNullOrWhiteSpace(json)) return null;
+            var json = await _js.InvokeAsync<string?>(
+                "sessionStorage.getItem",
+                "authUser"
+            );
+
+            if (string.IsNullOrWhiteSpace(json))
+                return null;
 
             _cachedUser = JsonSerializer.Deserialize<AuthUserDto>(json);
+
             return _cachedUser;
+        }
+
+        public async Task<string?> GetTokenAsync()
+        {
+            return await _js.InvokeAsync<string?>(
+                "sessionStorage.getItem",
+                "authToken"
+            );
         }
 
         public async Task<bool> IsAuthenticatedAsync()
         {
-            var token = await _js.InvokeAsync<string?>("sessionStorage.getItem", "authToken");
+            var token = await GetTokenAsync();
+
             return !string.IsNullOrWhiteSpace(token);
         }
 
-        public void ClearCache() => _cachedUser = null;
+        public async Task<bool> IsStudentAsync()
+        {
+            var user = await GetUserAsync();
+
+            return user?.IsStudent == true;
+        }
+
+        public void ClearCache()
+        {
+            _cachedUser = null;
+        }
     }
 }
