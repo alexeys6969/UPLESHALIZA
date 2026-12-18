@@ -28,7 +28,7 @@ namespace Server.Services
                 return null;
 
             // Если передан Login — авторизуем преподавателя.
-            if (dto.Login.Contains('@')
+            if (dto.Login.Contains('@'))
             {
                 return await LoginStudentAsync(dto);
             }
