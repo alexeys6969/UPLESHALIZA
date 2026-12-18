@@ -28,7 +28,7 @@ namespace Server.Services
                 return null;
 
             // Если передан Login — авторизуем преподавателя.
-            if (dto.Login.Contains('@')
+            if (dto.Login.Contains('@'))
             {
                 return await LoginStudentAsync(dto);
             }
@@ -60,8 +60,32 @@ namespace Server.Services
 
             response.EnsureSuccessStatusCode();
 
+            var responseBody = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException(
+                    $"API студентов вернул HTTP {(int)response.StatusCode}. " +
+                    $"Ответ: {responseBody}"
+                );
+            }
+
+            if (string.IsNullOrWhiteSpace(responseBody) ||
+                !responseBody.TrimStart().StartsWith("{"))
+            {
+                throw new InvalidOperationException(
+                    $"API студентов вернул не JSON. Ответ: {responseBody}"
+                );
+            }
+
             var remoteResponse =
-                await response.Content.ReadFromJsonAsync<RemoteAuthResponseDto>();
+                System.Text.Json.JsonSerializer.Deserialize<RemoteAuthResponseDto>(
+                    responseBody,
+                    new System.Text.Json.JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    }
+                );
 
             if (remoteResponse?.User == null ||
                 string.IsNullOrWhiteSpace(remoteResponse.Token))
