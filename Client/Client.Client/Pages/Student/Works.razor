@@ -1,0 +1,100 @@
+﻿@page "/student/works"
+@using WebClient.Services
+@layout StudentLayout
+@inject HttpClient Http
+@inject CurrentUser CurrentUser
+
+<div class="breadcrumbs">
+    <a href="/student">Главная</a> / Мои работы
+</div>
+<header><h1>Мои курсовые работы</h1></header>
+
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">Загрузка...</div>
+}
+else if (!WorkItems.Any())
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">
+        У вас пока нет отправленных работ
+    </div>
+}
+else
+{
+    <div class="grid grid-2">
+        @foreach (var work in WorkItems)
+        {
+            <div class="card">
+                <h3>@work.AssignmentTitle</h3>
+                <div class="info-row">
+                    <div class="info-item">
+                        <label>Статус</label>
+                        <div><span class="badge @GetStatusClass(work.Status)">@work.Status</span></div>
+                    </div>
+                    <div class="info-item">
+                        <label>Версия</label>
+                        <div>v@work.VersionNumber</div>
+                    </div>
+                    <div class="info-item">
+                        <label>Отправлено</label>
+                        <div>@work.SubmittedAt?.ToString("dd.MM.yyyy HH:mm")</div>
+                    </div>
+                </div>
+                @if (work.Grade.HasValue)
+                {
+                    <div style="margin-top:12px">
+                        <label>Оценка</label>
+                        <div style="font-size:24px;font-weight:600;color:var(--burgundy)">@work.Grade / 100</div>
+                    </div>
+                }
+                <div class="actions">
+                    <a href="/student/feedback/@work.SubmissionId" class="btn btn-outline">Отзыв</a>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<WorkItem> WorkItems { get; set; } = new();
+    private bool Loading { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await CurrentUser.GetUserAsync();
+        if (user?.ApplicantId != null)
+        {
+            try
+            {
+                var response = await Http.GetFromJsonAsync<List<WorkItem>>($"api/coursework-submissions/student/{user.ApplicantId.Value}");
+                WorkItems = response ?? new();
+            }
+            catch
+            {
+                WorkItems = new();
+            }
+        }
+        Loading = false;
+    }
+
+    private static string GetStatusClass(string status) => status switch
+    {
+        "Submitted" => "badge-mint",
+        "AIReview" => "badge-warn",
+        "TeacherReview" => "badge-warn",
+        "RevisionRequired" => "badge-danger",
+        "Graded" => "badge-ok",
+        _ => "badge-mint"
+    };
+
+    public class WorkItem
+    {
+        public int SubmissionId { get; set; }
+        public int AssignmentId { get; set; }
+        public string AssignmentTitle { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public int VersionNumber { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public decimal? Grade { get; set; }
+    }
+}

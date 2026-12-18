@@ -1,14 +1,15 @@
 ﻿@using WebClient.Services
 @inherits LayoutComponentBase
 @inject CurrentUser CurrentUser
+@inject AuthService AuthService
 @inject NavigationManager Nav
 
 <div class="layout">
     <aside class="sidebar">
         <div class="brand">КУРСОВЫЕ</div>
         <nav>
-            <a href="/student" class="@ActiveClass("/student")">Главная</a>
-            <a href="/student/work" class="@ActiveClass("/student/work")">Работы</a>
+            <a href="/student" class="@GetActiveClass("/student", true)">Главная</a>
+            <a href="/student/works" class="@GetActiveClass("/student/works", false)">Мои работы</a>
         </nav>
         <div class="user">
             <div class="avatar">@Initials</div>
@@ -18,6 +19,7 @@
                 <span style="opacity:.6;font-size:11px">Студент</span>
             </div>
         </div>
+        <button @onclick="Logout" class="logout-btn">Выйти</button>
     </aside>
     <main class="main">@Body</main>
 </div>
@@ -28,21 +30,46 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var user = await CurrentUser.GetUserAsync();
-        if (user != null)
+        try
         {
-            DisplayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Email : user.FullName;
-            Initials = GetInitials(DisplayName);
+            var user = await CurrentUser.GetUserAsync();
+            if (user != null)
+            {
+                DisplayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Email : user.FullName;
+                Initials = GetInitials(DisplayName);
+            }
+            else
+            {
+                Nav.NavigateTo("/login", forceLoad: true);
+            }
         }
-        else
+        catch
         {
-            DisplayName = "Гость";
-            Nav.NavigateTo("/login");
+            DisplayName = "Ошибка загрузки";
+            Initials = "!";
         }
     }
 
-    private string ActiveClass(string path) =>
-        Nav.Uri.Contains(path, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    private string GetActiveClass(string path, bool exactMatch)
+    {
+        var currentPath = Nav.Uri;
+
+        if (exactMatch)
+        {
+            // Точное совпадение: только /student или /student?params
+            return currentPath.Equals(Nav.BaseUri.TrimEnd('/') + path, StringComparison.OrdinalIgnoreCase)
+                   || currentPath.Equals(Nav.BaseUri.TrimEnd('/') + path + "/", StringComparison.OrdinalIgnoreCase)
+                ? "active"
+                : "";
+        }
+        else
+        {
+            // Начало пути: /student/works, /student/works/123 и т.д.
+            return currentPath.StartsWith(Nav.BaseUri.TrimEnd('/') + path, StringComparison.OrdinalIgnoreCase)
+                ? "active"
+                : "";
+        }
+    }
 
     private static string GetInitials(string name)
     {
@@ -51,5 +78,11 @@
         return parts.Length >= 2
             ? $"{parts[0][0]}{parts[1][0]}".ToUpper()
             : name[..Math.Min(2, name.Length)].ToUpper();
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
     }
 }

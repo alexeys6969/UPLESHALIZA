@@ -1,17 +1,87 @@
-﻿@inherits LayoutComponentBase
+﻿@using WebClient.Services
+@inherits LayoutComponentBase
+@inject CurrentUser CurrentUser
+@inject AuthService AuthService
+@inject NavigationManager Nav
+
 <div class="layout">
     <aside class="sidebar">
         <div class="brand">КУРСОВЫЕ</div>
         <nav>
-            <a href="/teacher" class="active">Главная</a>
-            <a href="#">Студенты</a>
-            <a href="/teacher/assignments">Задания</a>
-            <a href="/teacher/audit-logs">Журнал</a>
+            <a href="/teacher" class="@GetActiveClass("/teacher", true)">Главная</a>
+            <a href="/teacher/assignments" class="@GetActiveClass("/teacher/assignments", false)">Задания</a>
+            <a href="/teacher/audit-logs" class="@GetActiveClass("/teacher/audit-logs", false)">Журнал</a>
         </nav>
         <div class="user">
-            <div class="avatar">С</div>
-            <div>Шашин<br><span style="opacity:.6;font-size:11px">Преподаватель</span></div>
+            <div class="avatar">@Initials</div>
+            <div>
+                @DisplayName
+                <br>
+                <span style="opacity:.6;font-size:11px">Преподаватель</span>
+            </div>
         </div>
+        <button @onclick="Logout" class="logout-btn">Выйти</button>
     </aside>
     <main class="main">@Body</main>
 </div>
+
+@code {
+    private string DisplayName { get; set; } = "Загрузка...";
+    private string Initials { get; set; } = "?";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var user = await CurrentUser.GetUserAsync();
+            if (user != null)
+            {
+                DisplayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Email : user.FullName;
+                Initials = GetInitials(DisplayName);
+            }
+            else
+            {
+                Nav.NavigateTo("/login", forceLoad: true);
+            }
+        }
+        catch
+        {
+            DisplayName = "Ошибка загрузки";
+            Initials = "!";
+        }
+    }
+
+    private string GetActiveClass(string path, bool exactMatch)
+    {
+        var currentPath = Nav.Uri;
+
+        if (exactMatch)
+        {
+            return currentPath.Equals(Nav.BaseUri.TrimEnd('/') + path, StringComparison.OrdinalIgnoreCase)
+                   || currentPath.Equals(Nav.BaseUri.TrimEnd('/') + path + "/", StringComparison.OrdinalIgnoreCase)
+                ? "active"
+                : "";
+        }
+        else
+        {
+            return currentPath.StartsWith(Nav.BaseUri.TrimEnd('/') + path, StringComparison.OrdinalIgnoreCase)
+                ? "active"
+                : "";
+        }
+    }
+
+    private static string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            ? $"{parts[0][0]}{parts[1][0]}".ToUpper()
+            : name[..Math.Min(2, name.Length)].ToUpper();
+    }
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}
