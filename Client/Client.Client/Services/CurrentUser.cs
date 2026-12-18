@@ -44,15 +44,19 @@ namespace WebClient.Services
         public async Task<bool> IsAuthenticatedAsync()
         {
             var token = await GetTokenAsync();
-
             return !string.IsNullOrWhiteSpace(token);
         }
 
         public async Task<bool> IsStudentAsync()
         {
             var user = await GetUserAsync();
-
             return user?.IsStudent == true;
+        }
+
+        public async Task<bool> IsTeacherAsync()
+        {
+            var user = await GetUserAsync();
+            return user?.Role == "Teacher";
         }
 
         public void ClearCache()

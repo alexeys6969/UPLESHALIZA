@@ -1,10 +1,101 @@
 ﻿@page "/teacher"
 @layout TeacherLayout
+@using WebClient.DTO.Assignments
+@using WebClient.Services
+@inject AssignmentService AssignmentService
 
 <div class="breadcrumbs">Главная</div>
-<header><h1>Мои задания</h1></header>
-<div class="grid grid-3">
-    <a href="/teacher/assignment/1" class="discipline-card"><h3>Маркетинг: Дипломный проект</h3><div class="meta">Дедлайн: 25 дек 2024</div><span class="count">Сдач: 12</span></a>
-    <a href="/teacher/assignment/2" class="discipline-card"><h3>Эссе по литературе</h3><div class="meta">Дедлайн: 28 окт</div><span class="count">Сдач: 8</span></a>
-    <a href="/teacher/assignment/3" class="discipline-card"><h3>Алгоритмы и структуры данных</h3><div class="meta">Дедлайн: 15 янв 2025</div><span class="count">Сдач: 3</span></a>
-</div>
+
+<header>
+    <h1>Мои задания</h1>
+</header>
+
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">
+        Загрузка заданий...
+    </div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="card" style="text-align:center;padding:30px">
+        <div style="color:#c0392b;margin-bottom:12px">@Error</div>
+        <button class="btn btn-primary" @onclick="LoadAssignments">
+            Повторить
+        </button>
+    </div>
+}
+else if (Assignments.Count == 0)
+{
+    <div class="card" style="text-align:center;padding:40px">
+        <h3>У вас пока нет заданий</h3>
+        <div style="color:var(--muted)">
+            Созданные вами задания появятся здесь.
+        </div>
+    </div>
+}
+else
+{
+    <div class="grid grid-3">
+        @foreach (var assignment in Assignments)
+        {
+            <a href="@($"/teacher/assignment/{assignment.AssignmentId}")"
+               class="discipline-card">
+
+                <h3>@assignment.Title</h3>
+
+                <div class="meta">
+                    Дедлайн:
+                    @assignment.DeadlineAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                </div>
+
+                <div class="meta">
+                    Дисциплина №@assignment.DisciplineId
+                </div>
+
+                <span class="count">
+                    Сдано работ: @assignment.SubmissionCount
+                </span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private List<AssignmentDto> Assignments { get; set; } = new();
+
+    private bool Loading { get; set; } = true;
+    private string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAssignments();
+    }
+
+    private async Task LoadAssignments()
+    {
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            Assignments = await AssignmentService.GetMyAssignmentsAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Error = "Нет доступа. Возможно, необходимо войти заново.";
+        }
+        catch (HttpRequestException)
+        {
+            Error = "Не удалось загрузить задания с сервера.";
+        }
+        catch (Exception)
+        {
+            Error = "Произошла ошибка при загрузке заданий.";
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+}

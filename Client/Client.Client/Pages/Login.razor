@@ -21,10 +21,10 @@
                 </div>
             }
 
-            <label>Email</label>
-            <input type="email"
-                   @bind="Email"
-                   placeholder="student@university.ru" />
+            <label>Логин</label>
+            <input type="text"
+                   @bind="Login"
+                   placeholder="student@university.ru или Т-00003" />
 
             <label>Пароль</label>
             <input type="password" @bind="Password" />
@@ -37,7 +37,7 @@
 </div>
 
 @code {
-    private string Email { get; set; } = "";
+    private string Login { get; set; } = "";
     private string Password { get; set; } = "";
     private string? Error { get; set; }
     private bool IsLoading { get; set; }
@@ -46,10 +46,10 @@
     {
         Error = null;
 
-        if (string.IsNullOrWhiteSpace(Email) ||
+        if (string.IsNullOrWhiteSpace(Login) ||
             string.IsNullOrWhiteSpace(Password))
         {
-            Error = "Введите email и пароль.";
+            Error = "Введите логин и пароль.";
             return;
         }
 
@@ -57,7 +57,7 @@
 
         var (data, error) = await Auth.LoginAsync(new LoginDto
         {
-            Email = Email,
+            Login = Login.Trim(),
             Password = Password
         });
 
@@ -69,13 +69,23 @@
             return;
         }
 
-        if (data!.User.IsStudent)
+        if (data?.User == null)
+        {
+            Error = "Сервер вернул некорректный ответ.";
+            return;
+        }
+
+        if (data.User.IsStudent)
         {
             Nav.NavigateTo("/student", forceLoad: true);
         }
-        else
+        else if (data.User.Role == "Teacher")
         {
             Nav.NavigateTo("/teacher", forceLoad: true);
+        }
+        else
+        {
+            Error = "У вашей учётной записи нет доступа к системе.";
         }
     }
 }

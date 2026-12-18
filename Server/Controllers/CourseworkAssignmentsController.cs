@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http.HttpResults;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Server.Context;
@@ -298,6 +299,37 @@ namespace Server.Controllers
                 .ToListAsync();
 
             return Ok(submissions);
+        }
+
+        /// <summary>
+        /// Получает задания текущего авторизованного преподавателя.
+        /// </summary>
+        [Authorize(Roles = "Teacher")]
+        [HttpGet("my")]
+        public async Task<IActionResult> GetMyAssignments()
+        {
+            var teacherIdClaim = User.FindFirst("teacherId")?.Value;
+
+            if (!int.TryParse(teacherIdClaim, out var teacherId))
+                return Unauthorized(new { message = "Не удалось определить преподавателя." });
+
+            var assignments = await _context.CourseworkAssignments
+                .AsNoTracking()
+                .Where(x => x.TeacherId == teacherId)
+                .Select(x => new
+                {
+                    x.AssignmentId,
+                    x.TeacherId,
+                    x.DisciplineId,
+                    x.Title,
+                    x.Description,
+                    x.DeadlineAt,
+                    x.CreatedAt,
+                    SubmissionCount = x.Submissions.Count()
+                })
+                .ToListAsync();
+
+            return Ok(assignments);
         }
     }
 }

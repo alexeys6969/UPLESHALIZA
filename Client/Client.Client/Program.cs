@@ -25,5 +25,6 @@ builder.Services.AddScoped(sp =>
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<AssignmentService>();
 
 await builder.Build().RunAsync();
