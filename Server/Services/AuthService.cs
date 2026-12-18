@@ -193,6 +193,27 @@ namespace Server.Services
                     "TeacherHiring не вернул список сотрудников."
                 );
             }
+            var employeesJson = System.Text.Json.JsonSerializer.Serialize(
+            employees,
+            new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = true
+            }
+        );
+
+            Console.WriteLine("=== TEACHER HIRING EMPLOYEES ===");
+            Console.WriteLine(employeesJson);
+
+            Console.WriteLine("=== LOGIN DATA ===");
+            Console.WriteLine(
+                System.Text.Json.JsonSerializer.Serialize(
+                    loginData,
+                    new System.Text.Json.JsonSerializerOptions
+                    {
+                        WriteIndented = true
+                    }
+                )
+            );
 
             // 3. ВРЕМЕННО ищем сотрудника по ФИО.
             // Позже заменим на правильную связь userId -> employeeId.
