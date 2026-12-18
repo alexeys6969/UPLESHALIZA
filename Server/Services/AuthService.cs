@@ -24,22 +24,15 @@ namespace Server.Services
 
         public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
         {
-            if (string.IsNullOrWhiteSpace(dto.Password))
+            if (string.IsNullOrWhiteSpace(dto.Password) || string.IsNullOrWhiteSpace(dto.Login))
                 return null;
 
             // Если передан Login — авторизуем преподавателя.
-            if (!string.IsNullOrWhiteSpace(dto.Login))
-            {
-                return await LoginTeacherAsync(dto);
-            }
-
-            // Если передан Email — авторизуем студента.
-            if (!string.IsNullOrWhiteSpace(dto.Email))
+            if (dto.Login.Contains('@')
             {
                 return await LoginStudentAsync(dto);
             }
-
-            return null;
+            return await LoginTeacherAsync(dto);
         }
 
         // -------------------------------------------------
@@ -54,7 +47,7 @@ namespace Server.Services
                 "Auth/token",
                 new
                 {
-                    email = dto.Email,
+                    email = dto.Login,
                     password = dto.Password
                 }
             );
@@ -210,7 +203,7 @@ namespace Server.Services
 
             // 5. Находим преподавателя по employeeId.
             var teacherMatches = teachers
-                .Where(t => t.EmployeeId == employeeId)
+                .Where(t => t.ExternalId == employeeId)
                 .ToList();
 
             if (teacherMatches.Count != 1)
@@ -404,7 +397,7 @@ namespace Server.Services
         private class StudyBdTeacherDto
         {
             public int Id { get; set; }
-            public int EmployeeId { get; set; }
+            public int ExternalId { get; set; }
             public string FirstName { get; set; } = "";
             public string MiddleName { get; set; } = "";
             public string LastName { get; set; } = "";
