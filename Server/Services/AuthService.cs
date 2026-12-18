@@ -390,11 +390,15 @@ namespace Server.Services
             if (string.IsNullOrWhiteSpace(value))
                 return string.Empty;
 
-            return string.Join(
-                " ",
-                value.Trim()
-                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            ).ToLowerInvariant();
+            var parts = value
+                .Trim()
+                .ToLowerInvariant()
+                .Replace('ё', 'е')
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            Array.Sort(parts, StringComparer.Ordinal);
+
+            return string.Join(" ", parts);
         }
 
         // -------------------------------------------------
@@ -442,7 +446,7 @@ namespace Server.Services
         private class StudyBdTeacherDto
         {
             public int Id { get; set; }
-            public int ExternalId { get; set; }
+            public int? ExternalId { get; set; }
             public string FirstName { get; set; } = "";
             public string MiddleName { get; set; } = "";
             public string LastName { get; set; } = "";
