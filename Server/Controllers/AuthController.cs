@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Server.DTO.Auth;
 using Server.Services;
-using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 
 namespace Server.Controllers
@@ -18,14 +18,8 @@ namespace Server.Controllers
         }
 
         /// <summary>
-        /// Авторизует пользователя через удалённую информационную систему.
+        /// Авторизует студента или преподавателя.
         /// </summary>
-        /// <param name="dto">Email и пароль пользователя.</param>
-        /// <returns>JWT-токен и информация о пользователе.</returns>
-        /// <response code="200">Авторизация успешна.</response>
-        /// <response code="400">Некорректные данные.</response>
-        /// <response code="401">Неверный логин или пароль либо аккаунт неактивен.</response>
-        /// <response code="502">Удалённая система недоступна или вернула ошибку.</response>
         [HttpPost("login")]
         [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -41,7 +35,7 @@ namespace Server.Controllers
                 {
                     return Unauthorized(new
                     {
-                        message = "Неверный email или пароль, либо аккаунт неактивен."
+                        message = "Неверный логин или пароль либо аккаунт неактивен."
                     });
                 }
 
@@ -51,7 +45,7 @@ namespace Server.Controllers
             {
                 return StatusCode(
                     StatusCodes.Status502BadGateway,
-                    new { message = "Удалённая система авторизации недоступна." }
+                    new { message = "Удалённая система недоступна." }
                 );
             }
             catch (TaskCanceledException)
@@ -61,17 +55,17 @@ namespace Server.Controllers
                     new { message = "Истекло время ожидания ответа удалённой системы." }
                 );
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 return StatusCode(
                     StatusCodes.Status502BadGateway,
-                    new { message = "Удалённая система вернула некорректный ответ." }
+                    new { message = ex.Message }
                 );
             }
         }
 
         /// <summary>
-        /// Получает информацию о текущем авторизованном пользователе.
+        /// Получает информацию о текущем пользователе.
         /// </summary>
         [Authorize]
         [HttpGet("me")]
@@ -84,7 +78,8 @@ namespace Server.Controllers
                 FullName = User.FindFirst(ClaimTypes.Name)?.Value,
                 Role = User.FindFirst(ClaimTypes.Role)?.Value,
                 ApplicantId = User.FindFirst("applicantId")?.Value,
-                EmployeeId = User.FindFirst("employeeId")?.Value
+                EmployeeId = User.FindFirst("employeeId")?.Value,
+                TeacherId = User.FindFirst("teacherId")?.Value
             });
         }
     }

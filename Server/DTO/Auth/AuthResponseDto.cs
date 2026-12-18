@@ -1,5 +1,4 @@
-﻿
-namespace Server.DTO.Auth
+﻿namespace Server.DTO.Auth
 {
     public class AuthResponseDto
     {
@@ -23,6 +22,8 @@ namespace Server.DTO.Auth
         public int? ApplicantId { get; set; }
 
         public int? EmployeeId { get; set; }
+
+        public int? TeacherId { get; set; }
 
         public bool IsStudent { get; set; }
     }

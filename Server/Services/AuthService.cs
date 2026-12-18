@@ -1,6 +1,6 @@
-﻿
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
@@ -11,26 +11,54 @@ namespace Server.Services
 {
     public class AuthService : IAuthService
     {
-        private readonly HttpClient _httpClient;
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _configuration;
 
         public AuthService(
-            HttpClient httpClient,
+            IHttpClientFactory httpClientFactory,
             IConfiguration configuration)
         {
-            _httpClient = httpClient;
+            _httpClientFactory = httpClientFactory;
             _configuration = configuration;
         }
 
         public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
         {
-            // Отправляем логин и пароль коллегам.
-            var response = await _httpClient.PostAsJsonAsync(
+            if (string.IsNullOrWhiteSpace(dto.Password))
+                return null;
+
+            // Если передан Login — авторизуем преподавателя.
+            if (!string.IsNullOrWhiteSpace(dto.Login))
+            {
+                return await LoginTeacherAsync(dto);
+            }
+
+            // Если передан Email — авторизуем студента.
+            if (!string.IsNullOrWhiteSpace(dto.Email))
+            {
+                return await LoginStudentAsync(dto);
+            }
+
+            return null;
+        }
+
+        // -------------------------------------------------
+        // АВТОРИЗАЦИЯ СТУДЕНТА
+        // -------------------------------------------------
+
+        private async Task<AuthResponseDto?> LoginStudentAsync(LoginDto dto)
+        {
+            var client = _httpClientFactory.CreateClient("RemoteApi");
+
+            var response = await client.PostAsJsonAsync(
                 "Auth/token",
-                dto
+                new
+                {
+                    email = dto.Email,
+                    password = dto.Password
+                }
             );
 
-            // Неверный логин или пароль.
             if (response.StatusCode == HttpStatusCode.Unauthorized ||
                 response.StatusCode == HttpStatusCode.BadRequest)
             {
@@ -39,7 +67,6 @@ namespace Server.Services
 
             response.EnsureSuccessStatusCode();
 
-            // Получаем ответ внешнего API.
             var remoteResponse =
                 await response.Content.ReadFromJsonAsync<RemoteAuthResponseDto>();
 
@@ -47,7 +74,7 @@ namespace Server.Services
                 string.IsNullOrWhiteSpace(remoteResponse.Token))
             {
                 throw new InvalidOperationException(
-                    "Удалённый API вернул некорректные данные."
+                    "Удалённый API авторизации студентов вернул некорректные данные."
                 );
             }
 
@@ -56,12 +83,21 @@ namespace Server.Services
             if (!user.IsActive)
                 return null;
 
-            // Генерируем собственный JWT.
-            var token = GenerateJwtToken(user);
+            var fullName = user.FullName ?? user.DisplayName ?? "";
+
+            var localToken = GenerateJwtToken(
+                user.Id,
+                user.Email,
+                user.Role,
+                fullName,
+                user.ApplicantId,
+                user.EmployeeId,
+                null
+            );
 
             return new AuthResponseDto
             {
-                Token = token,
+                Token = localToken,
                 ExpiresAt = DateTime.UtcNow.AddHours(2),
 
                 User = new AuthUserDto
@@ -69,7 +105,7 @@ namespace Server.Services
                     Id = user.Id,
                     Email = user.Email,
                     Role = user.Role,
-                    FullName = user.FullName ?? user.DisplayName ?? "",
+                    FullName = fullName,
                     ApplicantId = user.ApplicantId,
                     EmployeeId = user.EmployeeId,
                     IsStudent = user.IsStudent
@@ -77,7 +113,168 @@ namespace Server.Services
             };
         }
 
-        private string GenerateJwtToken(RemoteUserDto user)
+        // -------------------------------------------------
+        // АВТОРИЗАЦИЯ ПРЕПОДАВАТЕЛЯ
+        // -------------------------------------------------
+
+        private async Task<AuthResponseDto?> LoginTeacherAsync(LoginDto dto)
+        {
+            var teacherHiringClient =
+                _httpClientFactory.CreateClient("TeacherHiringApi");
+
+            // 1. Проверяем логин и пароль в TeacherHiring.
+            var loginResponse = await teacherHiringClient.PostAsJsonAsync(
+                "api/auth/employee/login",
+                new
+                {
+                    login = dto.Login,
+                    password = dto.Password
+                }
+            );
+
+            if (loginResponse.StatusCode == HttpStatusCode.Unauthorized ||
+                loginResponse.StatusCode == HttpStatusCode.BadRequest)
+            {
+                return null;
+            }
+
+            loginResponse.EnsureSuccessStatusCode();
+
+            var loginData =
+                await loginResponse.Content.ReadFromJsonAsync<TeacherLoginResponseDto>();
+
+            if (loginData == null ||
+                string.IsNullOrWhiteSpace(loginData.Token))
+            {
+                throw new InvalidOperationException(
+                    "TeacherHiring вернул некорректный ответ авторизации."
+                );
+            }
+
+            // 2. Получаем список сотрудников.
+            // Передаём внешний JWT на случай, если endpoint защищён.
+            using var employeesRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                "api/Employees"
+            );
+
+            employeesRequest.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", loginData.Token);
+
+            var employeesResponse =
+                await teacherHiringClient.SendAsync(employeesRequest);
+
+            employeesResponse.EnsureSuccessStatusCode();
+
+            var employees =
+                await employeesResponse.Content
+                    .ReadFromJsonAsync<List<EmployeeDirectoryDto>>();
+
+            if (employees == null || employees.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "TeacherHiring не вернул список сотрудников."
+                );
+            }
+
+            // 3. ВРЕМЕННО ищем сотрудника по ФИО.
+            // Позже заменим на правильную связь userId -> employeeId.
+            var matchingEmployees = employees
+                .Where(e => NormalizeName(e.FullName) ==
+                            NormalizeName(loginData.FullName))
+                .ToList();
+
+            if (matchingEmployees.Count != 1)
+            {
+                throw new InvalidOperationException(
+                    "Не удалось однозначно определить employeeId преподавателя. " +
+                    "Найдено совпадений: " + matchingEmployees.Count
+                );
+            }
+
+            var employeeId = matchingEmployees[0].EmployeeId;
+
+            // 4. Получаем преподавателей из StudyBD.
+            var studyBdClient =
+                _httpClientFactory.CreateClient("StudyBdApi");
+
+            var teachers = await studyBdClient
+                .GetFromJsonAsync<List<StudyBdTeacherDto>>("api/Teacher");
+
+            if (teachers == null)
+            {
+                throw new InvalidOperationException(
+                    "StudyBD не вернул список преподавателей."
+                );
+            }
+
+            // 5. Находим преподавателя по employeeId.
+            var teacherMatches = teachers
+                .Where(t => t.EmployeeId == employeeId)
+                .ToList();
+
+            if (teacherMatches.Count != 1)
+            {
+                throw new InvalidOperationException(
+                    "Не удалось однозначно найти преподавателя в StudyBD. " +
+                    "Найдено совпадений: " + teacherMatches.Count
+                );
+            }
+
+            var teacher = teacherMatches[0];
+
+            var fullName = string.Join(
+                " ",
+                new[]
+                {
+                    teacher.LastName,
+                    teacher.FirstName,
+                    teacher.MiddleName
+                }.Where(x => !string.IsNullOrWhiteSpace(x))
+            );
+
+            // 6. Создаём собственный JWT.
+            // Роль внутри нашего приложения — Teacher.
+            var localToken = GenerateJwtToken(
+                loginData.UserId,
+                loginData.Login,
+                "Teacher",
+                fullName,
+                null,
+                employeeId,
+                teacher.Id
+            );
+
+            return new AuthResponseDto
+            {
+                Token = localToken,
+                ExpiresAt = DateTime.UtcNow.AddHours(2),
+
+                User = new AuthUserDto
+                {
+                    Id = loginData.UserId,
+                    Email = loginData.Login,
+                    Role = "Teacher",
+                    FullName = fullName,
+                    EmployeeId = employeeId,
+                    TeacherId = teacher.Id,
+                    IsStudent = false
+                }
+            };
+        }
+
+        // -------------------------------------------------
+        // ГЕНЕРАЦИЯ НАШЕГО JWT
+        // -------------------------------------------------
+
+        private string GenerateJwtToken(
+            int userId,
+            string email,
+            string role,
+            string fullName,
+            int? applicantId,
+            int? employeeId,
+            int? teacherId)
         {
             var jwtSettings = _configuration.GetSection("Jwt");
 
@@ -85,9 +282,6 @@ namespace Server.Services
                 ?? throw new InvalidOperationException(
                     "Не задан Jwt:SecretKey."
                 );
-
-            var issuer = jwtSettings["Issuer"];
-            var audience = jwtSettings["Audience"];
 
             var key = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(secretKey)
@@ -102,49 +296,119 @@ namespace Server.Services
             {
                 new Claim(
                     ClaimTypes.NameIdentifier,
-                    user.Id.ToString()
+                    userId.ToString()
                 ),
                 new Claim(
                     ClaimTypes.Email,
-                    user.Email
+                    email
                 ),
                 new Claim(
                     ClaimTypes.Role,
-                    user.Role
+                    role
                 ),
                 new Claim(
                     ClaimTypes.Name,
-                    user.FullName ?? user.DisplayName ?? ""
+                    fullName
                 )
             };
 
-            if (user.ApplicantId.HasValue)
+            if (applicantId.HasValue)
             {
                 claims.Add(new Claim(
                     "applicantId",
-                    user.ApplicantId.Value.ToString()
+                    applicantId.Value.ToString()
                 ));
             }
 
-            if (user.EmployeeId.HasValue)
+            if (employeeId.HasValue)
             {
                 claims.Add(new Claim(
                     "employeeId",
-                    user.EmployeeId.Value.ToString()
+                    employeeId.Value.ToString()
                 ));
             }
 
-            var expiresAt = DateTime.UtcNow.AddHours(2);
+            if (teacherId.HasValue)
+            {
+                claims.Add(new Claim(
+                    "teacherId",
+                    teacherId.Value.ToString()
+                ));
+            }
 
             var jwt = new JwtSecurityToken(
-                issuer: issuer,
-                audience: audience,
+                issuer: jwtSettings["Issuer"],
+                audience: jwtSettings["Audience"],
                 claims: claims,
-                expires: expiresAt,
+                expires: DateTime.UtcNow.AddHours(2),
                 signingCredentials: credentials
             );
 
             return new JwtSecurityTokenHandler().WriteToken(jwt);
+        }
+
+        private static string NormalizeName(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            return string.Join(
+                " ",
+                value.Trim()
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            ).ToLowerInvariant();
+        }
+
+        // -------------------------------------------------
+        // DTO ДЛЯ ОТВЕТОВ ВНЕШНИХ API
+        // -------------------------------------------------
+
+        private class RemoteAuthResponseDto
+        {
+            public string Token { get; set; } = "";
+            public RemoteUserDto? User { get; set; }
+        }
+
+        private class RemoteUserDto
+        {
+            public int Id { get; set; }
+            public string Email { get; set; } = "";
+            public string Role { get; set; } = "";
+            public bool IsActive { get; set; }
+            public string? DisplayName { get; set; }
+            public string? FullName { get; set; }
+            public int? ApplicantId { get; set; }
+            public int? EmployeeId { get; set; }
+            public bool IsStudent { get; set; }
+        }
+
+        private class TeacherLoginResponseDto
+        {
+            public string Token { get; set; } = "";
+            public DateTime ExpiresAt { get; set; }
+            public int UserId { get; set; }
+            public string Login { get; set; } = "";
+            public string Role { get; set; } = "";
+            public bool MustChangePassword { get; set; }
+            public string FullName { get; set; } = "";
+            public string? OrganizationName { get; set; }
+        }
+
+        private class EmployeeDirectoryDto
+        {
+            public int EmployeeId { get; set; }
+            public string FullName { get; set; } = "";
+            public string? Position { get; set; }
+        }
+
+        private class StudyBdTeacherDto
+        {
+            public int Id { get; set; }
+            public int EmployeeId { get; set; }
+            public string FirstName { get; set; } = "";
+            public string MiddleName { get; set; } = "";
+            public string LastName { get; set; } = "";
+            public int RoleId { get; set; }
         }
     }
 }

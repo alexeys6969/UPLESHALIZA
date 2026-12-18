@@ -1,4 +1,3 @@
-
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +9,6 @@ using Server.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -22,33 +20,36 @@ builder.Services.AddSwaggerGen(options =>
 
     options.IncludeXmlComments(xmlPath);
 
-    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
-        Scheme = "Bearer",
-        BearerFormat = "JWT",
-        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-        Description = "Введите JWT-токен"
-    });
-
-    options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
-    {
+    options.AddSecurityDefinition("Bearer",
+        new Microsoft.OpenApi.Models.OpenApiSecurityScheme
         {
-            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+            Name = "Authorization",
+            Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+            Scheme = "Bearer",
+            BearerFormat = "JWT",
+            In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+            Description = "Введите JWT-токен"
+        });
+
+    options.AddSecurityRequirement(
+        new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+        {
             {
-                Reference = new Microsoft.OpenApi.Models.OpenApiReference
+                new Microsoft.OpenApi.Models.OpenApiSecurityScheme
                 {
-                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
+                    Reference =
+                        new Microsoft.OpenApi.Models.OpenApiReference
+                        {
+                            Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                            Id = "Bearer"
+                        }
+                },
+                Array.Empty<string>()
+            }
+        });
 });
 
-// Подключение к MySQL.
+// MySQL
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection");
 
@@ -59,19 +60,43 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     )
 );
 
-// Подключение удалённого API авторизации.
+// API студентов
 var remoteApiUrl = builder.Configuration["RemoteApi:BaseUrl"]
     ?? throw new InvalidOperationException(
         "Не задан RemoteApi:BaseUrl."
     );
 
-builder.Services.AddHttpClient<IAuthService, AuthService>(client =>
+builder.Services.AddHttpClient("RemoteApi", client =>
 {
     client.BaseAddress = new Uri(remoteApiUrl);
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 
-// Настройка проверки наших JWT.
+// API преподавателей
+var teacherHiringUrl = builder.Configuration["TeacherHiringApi:BaseUrl"]
+    ?? throw new InvalidOperationException(
+        "Не задан TeacherHiringApi:BaseUrl."
+    );
+
+builder.Services.AddHttpClient("TeacherHiringApi", client =>
+{
+    client.BaseAddress = new Uri(teacherHiringUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
+// API расписания
+var studyBdUrl = builder.Configuration["StudyBdApi:BaseUrl"]
+    ?? throw new InvalidOperationException(
+        "Не задан StudyBdApi:BaseUrl."
+    );
+
+builder.Services.AddHttpClient("StudyBdApi", client =>
+{
+    client.BaseAddress = new Uri(studyBdUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
+// JWT
 var jwtSettings = builder.Configuration.GetSection("Jwt");
 
 var secretKey = jwtSettings["SecretKey"]
@@ -86,30 +111,34 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = issuer,
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = issuer,
 
-            ValidateAudience = true,
-            ValidAudience = audience,
+                ValidateAudience = true,
+                ValidAudience = audience,
 
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(secretKey)
-            ),
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(secretKey)
+                ),
 
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.FromSeconds(30),
 
-            RoleClaimType = System.Security.Claims.ClaimTypes.Role,
-            NameClaimType = System.Security.Claims.ClaimTypes.Name
-        };
+                RoleClaimType = System.Security.Claims.ClaimTypes.Role,
+                NameClaimType = System.Security.Claims.ClaimTypes.Name
+            };
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ClientPolicy", policy =>
@@ -122,6 +151,7 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
 app.UseCors("ClientPolicy");
 
 if (app.Environment.IsDevelopment())
@@ -134,6 +164,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.UseMiddleware<AuditMiddleware>();
 
 app.MapControllers();
