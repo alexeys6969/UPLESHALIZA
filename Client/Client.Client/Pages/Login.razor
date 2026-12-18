@@ -23,7 +23,7 @@
 
             <label>Логин</label>
             <input type="text"
-                   @bind="Login"
+                   @bind="UserLogin"
                    placeholder="student@university.ru или Т-00003" />
 
             <label>Пароль</label>
@@ -37,7 +37,7 @@
 </div>
 
 @code {
-    private string Login { get; set; } = "";
+    private string UserLogin { get; set; } = "";
     private string Password { get; set; } = "";
     private string? Error { get; set; }
     private bool IsLoading { get; set; }
@@ -46,7 +46,7 @@
     {
         Error = null;
 
-        if (string.IsNullOrWhiteSpace(Login) ||
+        if (string.IsNullOrWhiteSpace(UserLogin) ||
             string.IsNullOrWhiteSpace(Password))
         {
             Error = "Введите логин и пароль.";
@@ -57,7 +57,7 @@
 
         var (data, error) = await Auth.LoginAsync(new LoginDto
         {
-            Login = Login.Trim(),
+            Login = UserLogin.Trim(),
             Password = Password
         });
 
