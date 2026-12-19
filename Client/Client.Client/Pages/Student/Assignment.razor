@@ -1,36 +1,245 @@
 ﻿@page "/student/assignment/{Id:int}"
 @layout StudentLayout
+@using WebClient.DTO.Assignments
+@using WebClient.DTO.Submissions
+@using WebClient.Services
+@inject AssignmentService AssignmentService
+@inject SubmissionService SubmissionService
+@inject CurrentUser CurrentUser
+@inject NavigationManager Nav
 
-<div class="breadcrumbs"><a href="/student">Дисциплины</a> / Маркетинг: Дипломный проект</div>
-<header><h1>Маркетинг: Дипломный проект</h1></header>
-<div class="card">
-    <div class="info-row">
-        <div class="info-item"><label>Дисциплина</label><div>Маркетинг</div></div>
-        <div class="info-item"><label>Преподаватель</label><div>Смирнова А.В.</div></div>
-        <div class="info-item"><label>Дедлайн</label><div>25 декабря 2024</div></div>
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">Загрузка задания...</div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="card" style="text-align:center;padding:30px">
+        <div style="color:#c0392b;margin-bottom:12px">@Error</div>
+        <button class="btn btn-primary" @onclick="LoadData">Повторить</button>
     </div>
-    <span class="badge badge-warn">Ожидает сдачи</span>
-</div>
-<div class="grid grid-2" style="margin-top:16px">
+}
+else if (Assignment == null)
+{
+    <div class="card" style="text-align:center;padding:40px">Задание не найдено.</div>
+}
+else
+{
+    <div class="breadcrumbs">
+        <a href="/student">Главная</a> / @Assignment.Title
+    </div>
+    
+    <header><h1>@Assignment.Title</h1></header>
+
     <div class="card">
-        <h3>Загрузка работы</h3>
-        <div class="upload-zone">
-            <p>Перетащите PDF или DOCX сюда<br>или нажмите для выбора</p>
-            <div class="hint">PDF, DOCX до 20 МБ</div>
+        <div class="info-row">
+            <div class="info-item">
+                <label>Дисциплина (ID)</label>
+                <div>@Assignment.DisciplineId</div>
+            </div>
+            <div class="info-item">
+                <label>Дедлайн</label>
+                <div>@Assignment.DeadlineAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div>
+            </div>
+            <div class="info-item">
+                <label>Статус</label>
+                <div><span class="badge badge-mint">Активно</span></div>
+            </div>
         </div>
-        <div class="actions"><button class="btn btn-primary">Отправить на проверку</button></div>
+        @if (!string.IsNullOrEmpty(Assignment.Description))
+        {
+            <div style="margin-top:16px; font-size:14px; color:var(--text); line-height:1.5">
+                @Assignment.Description
+            </div>
+        }
     </div>
-    <div class="card">
-        <h3>История загрузок</h3>
-        <div class="history-item">
-            <div class="file"><div><div>v2 — kursovaya_final.pdf</div><div class="date">14 дек, 14:30</div></div></div>
-            <span class="badge badge-warn">На проверке</span>
-            <a href="/student/feedback/1" class="btn btn-outline" style="padding:6px 12px;font-size:12px">Отзыв</a>
+
+    <div class="grid grid-2" style="margin-top:16px">
+        <!-- Блок загрузки -->
+        <div class="card">
+            <h3>Загрузка работы</h3>
+            
+            <div class="upload-zone" @onclick="() => _fileInputRef?.Click()">
+                @if (SelectedFile != null)
+                {
+                    <p style="color:var(--burgundy); font-weight:600">
+                        📄 Выбран файл: @SelectedFile.Name
+                    </p>
+                    <div class="hint">(@((SelectedFile.Size / 1024).ToString("F1")) КБ)</div>
+                }
+                else
+                {
+                    <p>Нажмите для выбора PDF или DOCX</p>
+                    <div class="hint">PDF, DOCX до 20 МБ</div>
+                }
+            </div>
+            <!-- Скрытый инпут для файла -->
+            <input type="file" @ref="_fileInputRef" style="display:none" 
+                   @onchange="HandleFileSelected" accept=".pdf,.docx" />
+
+            @if (!string.IsNullOrEmpty(UploadError))
+            {
+                <div style="color:#c0392b; font-size:13px; margin-top:12px">@UploadError</div>
+            }
+
+            <div class="actions">
+                <button class="btn btn-primary" disabled="@IsUploading" @onclick="SubmitWork">
+                    @(IsUploading ? "Отправка..." : "Отправить на проверку")
+                </button>
+            </div>
         </div>
-        <div class="history-item">
-            <div class="file"><div><div>v1 — draft_v1.pdf</div><div class="date">10 дек, 09:15</div></div></div>
-            <span class="badge badge-danger">Требует исправлений</span>
-            <a href="/student/feedback/2" class="btn btn-outline" style="padding:6px 12px;font-size:12px">Отзыв</a>
+
+        <!-- История загрузок -->
+        <div class="card">
+            <h3>История загрузок</h3>
+            @if (!Submissions.Any())
+            {
+                <div style="color:var(--muted); text-align:center; padding:20px">
+                    Вы ещё не отправляли работы
+                </div>
+            }
+            else
+            {
+                @foreach (var sub in Submissions.OrderByDescending(s => s.VersionNumber))
+                {
+                    <div class="history-item">
+                        <div class="file">
+                            <div class="ico">📄</div>
+                            <div>
+                                <div>v@sub.VersionNumber — @(sub.FilePath ?? "Без имени")</div>
+                                <div class="date">@sub.SubmittedAt?.ToLocalTime().ToString("dd.MM, HH:mm")</div>
+                            </div>
+                        </div>
+                        <span class="badge @GetStatusClass(sub.Status)">@FormatStatus(sub.Status)</span>
+                        <a href="/student/feedback/@sub.SubmissionId" class="btn btn-outline" style="padding:6px 12px;font-size:12px">
+                            Отзыв
+                        </a>
+                    </div>
+                }
+            }
         </div>
     </div>
-</div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private AssignmentDto? Assignment { get; set; }
+    private List<SubmissionDto> Submissions { get; set; } = new();
+    
+    private bool Loading { get; set; } = true;
+    private string? Error { get; set; }
+    
+    // Для загрузки файла
+    private Microsoft.AspNetCore.Components.Forms.IBrowserFile? SelectedFile { get; set; }
+    private Microsoft.AspNetCore.Components.ElementReference _fileInputRef;
+    private bool IsUploading { get; set; }
+    private string? UploadError { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        Loading = true;
+        Error = null;
+        try
+        {
+            // 1. Загружаем само задание
+            Assignment = await AssignmentService.GetByIdAsync(Id);
+            
+            // 2. Загружаем историю сдач для этого задания
+            Submissions = await SubmissionService.GetByAssignmentAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Error = "Не удалось загрузить данные: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private void HandleFileSelected(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        SelectedFile = e.File;
+        UploadError = null;
+    }
+
+    private async Task SubmitWork()
+    {
+        UploadError = null;
+
+        if (SelectedFile == null)
+        {
+            UploadError = "Пожалуйста, выберите файл перед отправкой.";
+            return;
+        }
+
+        if (SelectedFile.Size > 20 * 1024 * 1024) // 20 МБ
+        {
+            UploadError = "Файл слишком большой (максимум 20 МБ).";
+            return;
+        }
+
+        IsUploading = true;
+        try
+        {
+            var user = await CurrentUser.GetUserAsync();
+            if (user?.ApplicantId == null)
+            {
+                UploadError = "Не удалось определить ID студента. Войдите заново.";
+                return;
+            }
+
+            // Вызываем новый метод сервиса, передавая файл напрямую
+            var result = await SubmissionService.CreateWithFileAsync(
+                Id,
+                user.ApplicantId.Value,
+                SelectedFile
+            );
+
+            if (result != null)
+            {
+                // Очищаем выбор и обновляем список
+                SelectedFile = null;
+                Submissions.Add(result);
+            }
+            else
+            {
+                UploadError = "Ошибка при загрузке файла на сервер. Проверьте консоль браузера (F12).";
+            }
+        }
+        catch (Exception ex)
+        {
+            UploadError = "Ошибка: " + ex.Message;
+        }
+        finally
+        {
+            IsUploading = false;
+        }
+    }
+
+    private static string GetStatusClass(string status) => status switch
+    {
+        "Submitted" => "badge-mint",
+        "AIReview" => "badge-warn",
+        "TeacherReview" => "badge-warn",
+        "RevisionRequired" => "badge-danger",
+        "Graded" => "badge-ok",
+        _ => "badge-mint"
+    };
+
+    private static string FormatStatus(string status) => status switch
+    {
+        "Submitted" => "Отправлено",
+        "AIReview" => "Проверяется ИИ",
+        "TeacherReview" => "У преподавателя",
+        "RevisionRequired" => "На доработку",
+        "Graded" => "Оценено",
+        _ => status
+    };
+}

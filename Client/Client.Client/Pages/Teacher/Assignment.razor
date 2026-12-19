@@ -1,26 +1,234 @@
 ﻿@page "/teacher/assignment/{Id:int}"
 @layout TeacherLayout
+@using WebClient.DTO.Assignments
+@using WebClient.DTO.Submissions
+@using WebClient.Services
+@inject AssignmentService AssignmentService
+@inject SubmissionService SubmissionService
+@inject CurrentUser CurrentUser
+@inject NavigationManager Nav
 
-<div class="breadcrumbs"><a href="/teacher">Задания</a> / Маркетинг: Дипломный проект</div>
-<header><h1>Маркетинг: Дипломный проект</h1></header>
-<div class="card" style="margin-bottom:16px">
-    <h3>Параметры задания</h3>
-    <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:16px;align-items:end">
-        <div><label style="font-size:12px;color:var(--muted)">Новый дедлайн</label><input type="datetime-local" value="2024-12-25T23:59" /></div>
-        <div><label style="font-size:12px;color:var(--muted)">Описание</label><input type="text" value="Дипломный проект по маркетингу" /></div>
-        <button class="btn btn-primary">Сохранить</button>
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">Загрузка задания...</div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="card" style="text-align:center;padding:30px">
+        <div style="color:#c0392b;margin-bottom:12px">@Error</div>
+        <button class="btn btn-primary" @onclick="LoadData">Повторить</button>
     </div>
-</div>
-<div class="card">
-    <h3>Сданные работы</h3>
-    <div class="history-item">
-        <div class="file"><div class="ico">👤</div><div><div>Иванов И.И. · v2</div><div class="date">14 дек, 14:30</div></div></div>
-        <span class="badge badge-mint">Submitted</span>
-        <div style="display:flex;gap:8px"><button class="btn btn-outline" style="padding:6px 12px;font-size:12px">🤖 Отправить ИИ</button><a href="/teacher/review/1" class="btn btn-primary" style="padding:6px 12px;font-size:12px">Отзыв</a></div>
+}
+else if (Assignment == null)
+{
+    <div class="card" style="text-align:center;padding:40px">Задание не найдено.</div>
+}
+else
+{
+    <div class="breadcrumbs">
+        <a href="/teacher">Задания</a> / @Assignment.Title
     </div>
-    <div class="history-item">
-        <div class="file"><div class="ico">👤</div><div><div>Петрова А.С. · v1</div><div class="date">13 дек, 11:05</div></div></div>
-        <div style="display:flex;gap:8px"><span class="badge badge-ok">Graded</span><span style="font-weight:600;color:var(--burgundy)">92</span></div>
-        <div style="display:flex;gap:8px"><button class="btn btn-outline" style="padding:6px 12px;font-size:12px">🤖 Отправить ИИ</button><a href="/teacher/review/2" class="btn btn-primary" style="padding:6px 12px;font-size:12px">Отзыв</a></div>
+
+    <header><h1>@Assignment.Title</h1></header>
+
+    <!-- Блок редактирования задания -->
+    <div class="card" style="margin-bottom:16px">
+        <h3>Параметры задания</h3>
+        <div style="display:grid; grid-template-columns: 1fr 1fr auto; gap:16px; align-items:end">
+            <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px">Новый дедлайн</label>
+                <input type="datetime-local" @bind="EditDeadline"
+                       style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px" />
+            </div>
+            <div>
+                <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px">Описание</label>
+                <input type="text" @bind="EditDescription"
+                       style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px" />
+            </div>
+            <button class="btn btn-primary" disabled="@IsSaving" @onclick="SaveAssignment">
+                @(IsSaving ? "Сохранение..." : "Сохранить")
+            </button>
+        </div>
+        @if (!string.IsNullOrEmpty(SaveMessage))
+        {
+            <div style="margin-top:12px; font-size:13px; color:var(--burgundy)">@SaveMessage</div>
+        }
     </div>
-</div>
+
+    <!-- Список сдач -->
+    <div class="card">
+        <h3>Сданные работы (@Submissions.Count)</h3>
+
+        @if (!Submissions.Any())
+        {
+            <div style="color:var(--muted); text-align:center; padding:20px">
+                На это задание пока никто не отправил работы.
+            </div>
+        }
+        else
+        {
+            @foreach (var sub in Submissions.OrderByDescending(s => s.SubmittedAt))
+            {
+                <div class="history-item">
+                    <div class="file">
+                        <div class="ico">👤</div>
+                        <div>
+                            <!-- Т.к. бэкенд пока не возвращает имя студента, показываем его ID -->
+                            <div>Студент ID: @sub.StudentId · v@sub.VersionNumber</div>
+                            <div class="date">@(sub.SubmittedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "Не отправлено")</div>
+                        </div>
+                    </div>
+
+                    <span class="badge @GetStatusClass(sub.Status)">@FormatStatus(sub.Status)</span>
+
+                    <div style="display:flex;gap:8px">
+                        @if (sub.Status == "Submitted")
+                        {
+                            <button class="btn btn-outline" style="padding:6px 12px;font-size:12px"
+                                    disabled="@IsProcessing" @onclick="() => SendToAI(sub.SubmissionId)">
+                                🤖 Отправить ИИ
+                            </button>
+                        }
+                        <a href="/teacher/review/@sub.SubmissionId" class="btn btn-primary" style="padding:6px 12px;font-size:12px">
+                            Отзыв
+                        </a>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private AssignmentDto? Assignment { get; set; }
+    private List<SubmissionDto> Submissions { get; set; } = new();
+
+    // Для редактирования
+    private DateTime EditDeadline { get; set; }
+    private string EditDescription { get; set; } = "";
+
+    private bool Loading { get; set; } = true;
+    private bool IsSaving { get; set; }
+    private bool IsProcessing { get; set; }
+    private string? Error { get; set; }
+    private string? SaveMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        Loading = true;
+        Error = null;
+        try
+        {
+            Assignment = await AssignmentService.GetByIdAsync(Id);
+            Submissions = await SubmissionService.GetByAssignmentAsync(Id);
+
+            if (Assignment != null)
+            {
+                EditDeadline = Assignment.DeadlineAt.ToLocalTime(); // Конвертируем в локальное время для инпута
+                EditDescription = Assignment.Description ?? "";
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = "Не удалось загрузить данные: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task SaveAssignment()
+    {
+        IsSaving = true;
+        SaveMessage = null;
+        try
+        {
+            var dto = new UpdateAssignmentDto
+                {
+                    TeacherId = Assignment!.TeacherId,
+                    DisciplineId = Assignment.DisciplineId,
+                    Title = Assignment.Title,
+                    Description = EditDescription,
+                    DeadlineAt = EditDeadline.ToUniversalTime() // Конвертируем обратно в UTC для бэкенда
+                };
+
+            var success = await AssignmentService.UpdateAsync(Id, dto);
+            if (success)
+            {
+                SaveMessage = "Изменения успешно сохранены!";
+                if (Assignment != null)
+                {
+                    Assignment.Description = EditDescription;
+                    Assignment.DeadlineAt = EditDeadline.ToUniversalTime();
+                }
+            }
+            else
+            {
+                SaveMessage = "Ошибка при сохранении.";
+            }
+        }
+        catch (Exception ex)
+        {
+            SaveMessage = "Ошибка: " + ex.Message;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private async Task SendToAI(int submissionId)
+    {
+        IsProcessing = true;
+        try
+        {
+            var success = await SubmissionService.UpdateStatusAsync(submissionId, "AIReview");
+            if (success)
+            {
+                // Обновляем статус локально, чтобы не перезагружать весь список
+                var sub = Submissions.FirstOrDefault(s => s.SubmissionId == submissionId);
+                if (sub != null) sub.Status = "AIReview";
+            }
+            else
+            {
+                Error = "Не удалось изменить статус работы.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = "Ошибка: " + ex.Message;
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private static string GetStatusClass(string status) => status switch
+    {
+        "Submitted" => "badge-mint",
+        "AIReview" => "badge-warn",
+        "TeacherReview" => "badge-warn",
+        "RevisionRequired" => "badge-danger",
+        "Graded" => "badge-ok",
+        _ => "badge-mint"
+    };
+
+    private static string FormatStatus(string status) => status switch
+    {
+        "Submitted" => "Отправлено",
+        "AIReview" => "Проверяется ИИ",
+        "TeacherReview" => "У преподавателя",
+        "RevisionRequired" => "На доработку",
+        "Graded" => "Оценено",
+        _ => status
+    };
+}

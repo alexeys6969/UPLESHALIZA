@@ -16,6 +16,21 @@ namespace WebClient.Services
             _httpClient = httpClient;
             _currentUser = currentUser;
         }
+        public async Task<bool> UpdateAsync(int id, UpdateAssignmentDto dto)
+        {
+            var token = await _currentUser.GetTokenAsync();
+            if (string.IsNullOrWhiteSpace(token))
+                throw new UnauthorizedAccessException("Необходимо авторизоваться.");
+
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"api/coursework-assignments/{id}")
+            {
+                Content = JsonContent.Create(dto)
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var response = await _httpClient.SendAsync(request);
+            return response.IsSuccessStatusCode;
+        }
 
         public async Task<List<AssignmentDto>> GetMyAssignmentsAsync()
         {

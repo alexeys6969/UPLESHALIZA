@@ -2,6 +2,7 @@
 using System.Net.Http.Json;
 using Microsoft.JSInterop;
 using WebClient.DTO.Submissions;
+using Microsoft.AspNetCore.Components.Forms;
 
 namespace WebClient.Services
 {
@@ -85,6 +86,44 @@ namespace WebClient.Services
             var token = await _js.InvokeAsync<string?>("sessionStorage.getItem", "authToken");
             if (!string.IsNullOrWhiteSpace(token))
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        public async Task<SubmissionDto?> CreateWithFileAsync(int assignmentId, int studentId, IBrowserFile file)
+        {
+            var token = await _js.InvokeAsync<string?>("sessionStorage.getItem", "authToken");
+
+            // Собираем форму, как если бы мы отправляли её через HTML <form enctype="multipart/form-data">
+            using var content = new MultipartFormDataContent();
+
+            // Добавляем числовые поля как строки (бэкенд сам сконвертирует их в int)
+            content.Add(new StringContent(assignmentId.ToString()), "AssignmentId");
+            content.Add(new StringContent(studentId.ToString()), "StudentId");
+
+            // Добавляем сам файл
+            // maxAllowedSize ограничивает размер буфера при чтении (20 МБ)
+            var fileContent = new StreamContent(file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024));
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+            content.Add(fileContent, "File", file.Name); // Имя "File" должно точно совпадать с полем IFormFile File на бэкенде!
+
+            var request = new HttpRequestMessage(HttpMethod.Post, "api/coursework-submissions")
+            {
+                Content = content
+            };
+
+            if (!string.IsNullOrWhiteSpace(token))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var response = await _http.SendAsync(request);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                // Можно прочитать текст ошибки с бэкенда для отладки
+                var errorText = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Ошибка загрузки: {errorText}");
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<SubmissionDto>();
         }
     }
 }

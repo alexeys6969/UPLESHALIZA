@@ -1,27 +1,172 @@
 ﻿@page "/student/feedback/{Id:int}"
 @layout StudentLayout
+@using WebClient.DTO.Submissions
+@using WebClient.Services
+@inject SubmissionService SubmissionService
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@inject NavigationManager Nav
 
-<div class="breadcrumbs"><a href="/student">Дисциплины</a> / <a href="/student/assignment/1">Задание</a> / Отзыв v2</div>
-<header><h1>Обратная связь</h1></header>
-<div class="grid grid-2">
-    <div>
-        <div class="card" style="margin-bottom:16px">
-            <h3>Оценка ИИ</h3>
-            <div class="feedback-block">
-                <h4>AI Score</h4><div class="score">85 / 100</div>
-                <div class="text">Структура логична, но стоит расширить выводы и добавить кейсы.</div>
+@if (Loading)
+{
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">Загрузка отзыва...</div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="card" style="text-align:center;padding:30px">
+        <div style="color:#c0392b;margin-bottom:12px">@Error</div>
+        <button class="btn btn-primary" @onclick="() => Nav.NavigateTo('/student/works')">Вернуться к работам</button>
+    </div>
+}
+else if (Submission == null)
+{
+    <div class="card" style="text-align:center;padding:40px">Работа не найдена.</div>
+}
+else
+{
+    <div class="breadcrumbs">
+        <a href="/student">Главная</a> / <a href="/student/works">Мои работы</a> / Отзыв
+    </div>
+    
+    <header><h1>Обратная связь (Версия @Submission.VersionNumber)</h1></header>
+
+    <div class="grid grid-2">
+        <!-- Левая колонка: Оценка ИИ и комментарий преподавателя -->
+        <div>
+            @if (Submission.AIReviews != null && Submission.AIReviews.Any())
+            {
+                var latestAI = Submission.AIReviews.OrderByDescending(r => r.CreatedAt).First();
+                <div class="card" style="margin-bottom:16px">
+                    <h3>Оценка ИИ</h3>
+                    <div class="feedback-block">
+                        <h4>AI Score</h4>
+                        <div class="score">@latestAI.AIScore / 100</div>
+                        <div class="text">@(latestAI.FeedbackText ?? "Текст отзыва от ИИ отсутствует.")</div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card" style="margin-bottom:16px">
+                    <h3>Оценка ИИ</h3>
+                    <div style="color:var(--muted); text-align:center; padding:20px">
+                        Проверка искусственным интеллектом ещё не выполнена.
+                    </div>
+                </div>
+            }
+
+            <div class="card">
+                <h3>Комментарии преподавателя</h3>
+                @if (!string.IsNullOrEmpty(Submission.TeacherComment))
+                {
+                    <div class="comment-item">
+                        <div class="meta">Преподаватель · @(Submission.SubmittedAt?.ToLocalTime().ToString("dd.MM.yyyy") ?? "Неизвестно")</div>
+                        <div class="text">@Submission.TeacherComment</div>
+                    </div>
+                }
+                else
+                {
+                    <div style="color:var(--muted); text-align:center; padding:20px">
+                        Преподаватель пока не оставил комментариев.
+                    </div>
+                }
             </div>
         </div>
+
+        <!-- Правая колонка: Информация о работе и файл -->
         <div class="card">
-            <h3>Комментарии преподавателя</h3>
-            <div class="comment-item"><div class="meta">Смирнова А.В. · 15 дек, 10:20</div><div class="text">Добавьте раздел 4.3 с кейсами.</div></div>
-            <div class="comment-item"><div class="meta">Смирнова А.В. · 12 дек, 16:45</div><div class="text">Доработайте выводы.</div></div>
+            <h3>Информация о работе</h3>
+            
+            <div class="info-item" style="margin-bottom:12px">
+                <label>Статус</label>
+                <div><span class="badge @GetStatusClass(Submission.Status)">@FormatStatus(Submission.Status)</span></div>
+            </div>
+
+            @if (Submission.Grade.HasValue)
+            {
+                <div class="info-item" style="margin-bottom:12px">
+                    <label>Итоговая оценка</label>
+                    <div style="font-size:24px; font-weight:600; color:var(--burgundy); margin-top:4px">
+                        @Submission.Grade / 100
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(Submission.FilePath))
+            {
+                <div class="info-item" style="margin-bottom:12px">
+                    <label>Файл работы</label>
+                    <div style="margin-top:4px; font-size:13px; word-break:break-all">
+                        @System.IO.Path.GetFileName(Submission.FilePath)
+                    </div>
+                </div>
+                
+                <a href="@GetFileUrl(Submission.FilePath)" target="_blank" 
+                   class="btn btn-outline" style="margin-top:16px; width:100%; text-align:center">
+                   Скачать файл
+                </a>
+            }
+            else
+            {
+                <div style="color:var(--muted); margin-top:16px; font-size:13px">
+                    Файл не был загружен.
+                </div>
+            }
         </div>
     </div>
-    <div class="card">
-        <h3>Информация о работе</h3>
-        <div class="info-item" style="margin-bottom:12px"><label>Версия</label><div>v2</div></div>
-        <div class="info-item" style="margin-bottom:12px"><label>Статус</label><div><span class="badge badge-warn">На проверке</span></div></div>
-        <a href="#" class="btn btn-outline" style="margin-top:16px;width:100%;text-align:center">Скачать файл</a>
-    </div>
-</div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private SubmissionDto? Submission { get; set; }
+    private bool Loading { get; set; } = true;
+    private string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Loading = true;
+        try
+        {
+            // Бэкенд возвращает Submission вместе с коллекцией AIReviews
+            Submission = await SubmissionService.GetByIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Error = "Не удалось загрузить данные: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // Формируем полный URL для скачивания файла с бэкенда
+    private string GetFileUrl(string? filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return "#";
+        var baseUrl = Configuration["ApiBaseUrl"]?.TrimEnd('/') ?? "";
+        // Если путь уже начинается с http, возвращаем как есть
+        if (filePath.StartsWith("http")) return filePath;
+        return $"{baseUrl}{filePath}";
+    }
+
+    private static string GetStatusClass(string status) => status switch
+    {
+        "Submitted" => "badge-mint",
+        "AIReview" => "badge-warn",
+        "TeacherReview" => "badge-warn",
+        "RevisionRequired" => "badge-danger",
+        "Graded" => "badge-ok",
+        _ => "badge-mint"
+    };
+
+    private static string FormatStatus(string status) => status switch
+    {
+        "Submitted" => "Отправлено",
+        "AIReview" => "Проверяется ИИ",
+        "TeacherReview" => "У преподавателя",
+        "RevisionRequired" => "На доработку",
+        "Graded" => "Оценено",
+        _ => status
+    };
+}
