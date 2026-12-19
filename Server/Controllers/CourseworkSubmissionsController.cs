@@ -167,28 +167,71 @@ namespace Server.Controllers
         [HttpPost]
         [ProducesResponseType(typeof(CourseworkSubmission), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> Create(
-            CreateSubmissionDto dto)
+        public async Task<IActionResult> Create([FromForm] CreateSubmissionDto dto)
         {
             var assignmentExists = await _context.CourseworkAssignments
                 .AnyAsync(x => x.AssignmentId == dto.AssignmentId);
-
             if (!assignmentExists)
                 return BadRequest(new { message = "Задание не найдено" });
+
+            string? savedFilePath = null;
+
+            // Если файл передан, сохраняем его
+            if (dto.File != null && dto.File.Length > 0)
+            {
+                // Проверяем расширение
+                var allowedExtensions = new[] { ".pdf", ".docx" };
+                var extension = Path.GetExtension(dto.File.FileName).ToLowerInvariant();
+
+                if (!allowedExtensions.Contains(extension))
+                {
+                    return BadRequest(new { message = "Допустимы только PDF и DOCX файлы" });
+                }
+
+                // Проверяем размер (20 МБ)
+                if (dto.File.Length > 20 * 1024 * 1024)
+                {
+                    return BadRequest(new { message = "Файл слишком большой (максимум 20 МБ)" });
+                }
+
+                // Создаём папку для загрузок, если её нет
+                var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
+                if (!Directory.Exists(uploadsFolder))
+                {
+                    Directory.CreateDirectory(uploadsFolder);
+                }
+
+                // Генерируем уникальное имя файла
+                var fileName = $"{Guid.NewGuid()}{extension}";
+                var filePath = Path.Combine(uploadsFolder, fileName);
+
+                // Сохраняем файл
+                using (var stream = new FileStream(filePath, FileMode.Create))
+                {
+                    await dto.File.CopyToAsync(stream);
+                }
+
+                // Сохраняем путь для БД (относительный путь)
+                savedFilePath = $"/uploads/{fileName}";
+            }
+            else if (dto.FilePath != null)
+            {
+                // Если файл не передан, но указан путь (для обратной совместимости)
+                savedFilePath = dto.FilePath;
+            }
 
             var submission = new CourseworkSubmission
             {
                 AssignmentId = dto.AssignmentId,
                 StudentId = dto.StudentId,
-                FilePath = dto.FilePath,
-                SubmittedAt = dto.FilePath == null ? null : DateTime.UtcNow,
-                Status = dto.FilePath == null ? "NotSubmitted" : "Submitted",
+                FilePath = savedFilePath,
+                SubmittedAt = savedFilePath != null ? DateTime.UtcNow : null,
+                Status = savedFilePath == null ? "NotSubmitted" : "Submitted",
                 VersionNumber = 1,
                 CreatedAt = DateTime.UtcNow
             };
 
             _context.CourseworkSubmissions.Add(submission);
-
             await _context.SaveChangesAsync();
 
             return CreatedAtAction(

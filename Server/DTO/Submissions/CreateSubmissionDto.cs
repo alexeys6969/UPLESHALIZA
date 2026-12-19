@@ -12,5 +12,6 @@ namespace Server.DTO.Submissions
 
         [MaxLength(500)]
         public string? FilePath { get; set; }
+        public IFormFile? File { get; set; }
     }
 }

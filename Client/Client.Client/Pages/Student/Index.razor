@@ -1,136 +1,91 @@
 ﻿@page "/student"
 @layout StudentLayout
-@inject Services.CurrentUser CurrentUser
-@inject NavigationManager Nav
-@using System.Net.Http.Headers
-@using System.Net.Http.Json
-@inject HttpClient Http
-@inject Services.CurrentUser сurrentUser
+@using WebClient.DTO.Assignments
+@using WebClient.Services
+@inject AssignmentService AssignmentService
 @inject NavigationManager Nav
 
-@if (IsChecking)
+<div class="breadcrumbs">Главная</div>
+
+<header>
+    <h1>Доступные задания</h1>
+</header>
+
+@if (Loading)
 {
-    <p>Проверка авторизации...</p>
+    <div class="card" style="text-align:center;padding:40px;color:var(--muted)">
+        Загрузка заданий...
+    </div>
+}
+else if (!string.IsNullOrEmpty(Error))
+{
+    <div class="card" style="text-align:center;padding:30px">
+        <div style="color:#c0392b;margin-bottom:12px">@Error</div>
+        <button class="btn btn-primary" @onclick="LoadAssignments">
+            Повторить
+        </button>
+    </div>
+}
+else if (Assignments.Count == 0)
+{
+    <div class="card" style="text-align:center;padding:40px">
+        <h3>Нет доступных заданий</h3>
+        <div style="color:var(--muted)">
+            На данный момент вам не назначено ни одного задания.
+        </div>
+    </div>
 }
 else
 {
-    <div class="breadcrumbs">Главная</div>
-
-    <header>
-        <h1>Мои дисциплины</h1>
-    </header>
-
     <div class="grid grid-3">
-        <a href="/student/assignment/1" class="discipline-card">
-            <h3>Маркетинг</h3>
-            <div class="meta">Курсовых: 2</div>
-            <span class="count">Открыть →</span>
-        </a>
-
-        <a href="/student/assignment/2" class="discipline-card">
-            <h3>Квантовая физика</h3>
-            <div class="meta">Курсовых: 1</div>
-            <span class="count">Открыть →</span>
-        </a>
-
-        <a href="/student/assignment/3" class="discipline-card">
-            <h3>Современная литература</h3>
-            <div class="meta">Курсовых: 3</div>
-            <span class="count">Открыть →</span>
-        </a>
+        @foreach (var assignment in Assignments)
+        {
+            <a href="@($"/student/assignment/{assignment.AssignmentId}")" class="discipline-card">
+                <h3>@assignment.Title</h3>
+                <div class="meta">
+                    Дедлайн: @assignment.DeadlineAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                </div>
+                <span class="count">Открыть →</span>
+            </a>
+        }
     </div>
 }
 
 @code {
-    private bool IsChecking { get; set; } = true;
+    private List<AssignmentDto> Assignments { get; set; } = new();
+    private bool Loading { get; set; } = true;
+    private string? Error { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        IsChecking = true;
-
-        var token = await CurrentUser.GetTokenAsync();
-
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            Nav.NavigateTo("/login", forceLoad: true);
-            return;
-        }
-
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            "api/auth/me"
-        );
-
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var response = await Http.SendAsync(request);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            CurrentUser.ClearCache();
-            Nav.NavigateTo("/login", forceLoad: true);
-            return;
-        }
-
-        var user = await response.Content.ReadFromJsonAsync<UserInfo>();
-
-        if (user == null)
-        {
-            CurrentUser.ClearCache();
-            Nav.NavigateTo("/login", forceLoad: true);
-            return;
-        }
-
-        IsChecking = false;
+        await LoadAssignments();
     }
 
-    private async Task CheckAuthorization()
+    private async Task LoadAssignments()
     {
-        var token = await CurrentUser.GetTokenAsync();
+        Loading = true;
+        Error = null;
 
-        if (string.IsNullOrWhiteSpace(token))
+        try
         {
-            Nav.NavigateTo("/login", forceLoad: true);
-            return;
+            Assignments = await AssignmentService.GetAllAsync();
         }
-
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            "api/auth/me"
-        );
-
-        request.Headers.Authorization =
-            new AuthenticationHeaderValue("Bearer", token);
-
-        var response = await Http.SendAsync(request);
-
-        if (!response.IsSuccessStatusCode)
+        catch (UnauthorizedAccessException)
         {
-            сurrentUser.ClearCache();
+            Error = "Нет доступа. Перенаправление на вход...";
             Nav.NavigateTo("/login", forceLoad: true);
-            return;
         }
-
-        var user = await response.Content.ReadFromJsonAsync<UserInfo>();
-
-        if (user == null)
+        catch (HttpRequestException)
         {
-            Nav.NavigateTo("/login", forceLoad: true);
-            return;
+            Error = "Не удалось подключиться к серверу.";
         }
-
-        // Данные пользователя получены с нашего сервера.
-    }
-    public class UserInfo
-    {
-        public string? Id { get; set; }
-        public string? Email { get; set; }
-        public string? FullName { get; set; }
-        public string? Role { get; set; }
-        public string? ApplicantId { get; set; }
-        public string? EmployeeId { get; set; }
+        catch (Exception)
+        {
+            Error = "Произошла ошибка при загрузке заданий.";
+        }
+        finally
+        {
+            Loading = false;
+        }
     }
 }
-
-
