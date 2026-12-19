@@ -20,7 +20,6 @@ namespace WebClient.Services
         public async Task<List<AssignmentDto>> GetMyAssignmentsAsync()
         {
             var token = await _currentUser.GetTokenAsync();
-
             if (string.IsNullOrWhiteSpace(token))
                 throw new UnauthorizedAccessException("Необходимо авторизоваться.");
 
@@ -28,7 +27,6 @@ namespace WebClient.Services
                 HttpMethod.Get,
                 "api/coursework-assignments/my"
             );
-
             request.Headers.Authorization =
                 new AuthenticationHeaderValue("Bearer", token);
 
@@ -41,6 +39,49 @@ namespace WebClient.Services
 
             return await response.Content.ReadFromJsonAsync<List<AssignmentDto>>()
                 ?? new List<AssignmentDto>();
+        }
+
+        public async Task<List<AssignmentDto>> GetAllAsync()
+        {
+            var token = await _currentUser.GetTokenAsync();
+            if (string.IsNullOrWhiteSpace(token))
+                throw new UnauthorizedAccessException("Необходимо авторизоваться.");
+
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                "api/coursework-assignments"
+            );
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", token);
+
+            using var response = await _httpClient.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+
+            return await response.Content.ReadFromJsonAsync<List<AssignmentDto>>()
+                ?? new List<AssignmentDto>();
+        }
+
+        public async Task<AssignmentDto?> GetByIdAsync(int id)
+        {
+            var token = await _currentUser.GetTokenAsync();
+            if (string.IsNullOrWhiteSpace(token))
+                throw new UnauthorizedAccessException("Необходимо авторизоваться.");
+
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"api/coursework-assignments/{id}"
+            );
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", token);
+
+            using var response = await _httpClient.SendAsync(request);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return null;
+
+            response.EnsureSuccessStatusCode();
+
+            return await response.Content.ReadFromJsonAsync<AssignmentDto>();
         }
     }
 }
