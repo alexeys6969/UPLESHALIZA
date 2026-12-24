@@ -19,17 +19,17 @@ else if (!string.IsNullOrEmpty(Error))
         <button class="btn btn-primary" @onclick="LoadData">Повторить</button>
     </div>
 }
-else if (Assignment == null)
+else if (CurrentAssignment == null)
 {
     <div class="card" style="text-align:center;padding:40px">Задание не найдено.</div>
 }
 else
 {
     <div class="breadcrumbs">
-        <a href="/teacher">Задания</a> / @Assignment.Title
+        <a href="/teacher">Задания</a> / @CurrentAssignment.Title
     </div>
 
-    <header><h1>@Assignment.Title</h1></header>
+    <header><h1>@CurrentAssignment.Title</h1></header>
 
     <!-- Блок редактирования задания -->
     <div class="card" style="margin-bottom:16px">
@@ -86,7 +86,7 @@ else
                         {
                             <button class="btn btn-outline" style="padding:6px 12px;font-size:12px"
                                     disabled="@IsProcessing" @onclick="() => SendToAI(sub.SubmissionId)">
-                                🤖 Отправить ИИ
+                                 Отправить ИИ
                             </button>
                         }
                         <a href="/teacher/review/@sub.SubmissionId" class="btn btn-primary" style="padding:6px 12px;font-size:12px">
@@ -102,7 +102,7 @@ else
 @code {
     [Parameter] public int Id { get; set; }
 
-    private AssignmentDto? Assignment { get; set; }
+    private AssignmentDto? CurrentAssignment { get; set; }
     private List<SubmissionDto> Submissions { get; set; } = new();
 
     // Для редактирования
@@ -126,13 +126,13 @@ else
         Error = null;
         try
         {
-            Assignment = await AssignmentService.GetByIdAsync(Id);
+            CurrentAssignment = await AssignmentService.GetByIdAsync(Id);
             Submissions = await SubmissionService.GetByAssignmentAsync(Id);
 
-            if (Assignment != null)
+            if (CurrentAssignment != null)
             {
-                EditDeadline = Assignment.DeadlineAt.ToLocalTime(); // Конвертируем в локальное время для инпута
-                EditDescription = Assignment.Description ?? "";
+                EditDeadline = CurrentAssignment.DeadlineAt.ToLocalTime(); // Конвертируем в локальное время для инпута
+                EditDescription = CurrentAssignment.Description ?? "";
             }
         }
         catch (Exception ex)
@@ -153,9 +153,9 @@ else
         {
             var dto = new UpdateAssignmentDto
                 {
-                    TeacherId = Assignment!.TeacherId,
-                    DisciplineId = Assignment.DisciplineId,
-                    Title = Assignment.Title,
+                    TeacherId = CurrentAssignment!.TeacherId,
+                    DisciplineId = CurrentAssignment.DisciplineId,
+                    Title = CurrentAssignment.Title,
                     Description = EditDescription,
                     DeadlineAt = EditDeadline.ToUniversalTime() // Конвертируем обратно в UTC для бэкенда
                 };
@@ -164,10 +164,10 @@ else
             if (success)
             {
                 SaveMessage = "Изменения успешно сохранены!";
-                if (Assignment != null)
+                if (CurrentAssignment != null)
                 {
-                    Assignment.Description = EditDescription;
-                    Assignment.DeadlineAt = EditDeadline.ToUniversalTime();
+                    CurrentAssignment.Description = EditDescription;
+                    CurrentAssignment.DeadlineAt = EditDeadline.ToUniversalTime();
                 }
             }
             else

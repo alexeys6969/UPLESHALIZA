@@ -19,51 +19,53 @@ else if (!string.IsNullOrEmpty(Error))
         <button class="btn btn-primary" @onclick="LoadData">Повторить</button>
     </div>
 }
-else if (Assignment == null)
+else if (CurrentAssignment == null)
 {
     <div class="card" style="text-align:center;padding:40px">Задание не найдено.</div>
 }
 else
 {
     <div class="breadcrumbs">
-        <a href="/student">Главная</a> / @Assignment.Title
+        <a href="/student">Главная</a> / @CurrentAssignment.Title
     </div>
-    
-    <header><h1>@Assignment.Title</h1></header>
+
+    <header><h1>@CurrentAssignment.Title</h1></header>
 
     <div class="card">
         <div class="info-row">
             <div class="info-item">
                 <label>Дисциплина (ID)</label>
-                <div>@Assignment.DisciplineId</div>
+                <div>@CurrentAssignment.DisciplineId</div>
             </div>
             <div class="info-item">
                 <label>Дедлайн</label>
-                <div>@Assignment.DeadlineAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div>
+                <div>@CurrentAssignment.DeadlineAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div>
             </div>
             <div class="info-item">
                 <label>Статус</label>
                 <div><span class="badge badge-mint">Активно</span></div>
             </div>
         </div>
-        @if (!string.IsNullOrEmpty(Assignment.Description))
+        @if (!string.IsNullOrEmpty(CurrentAssignment.Description))
         {
             <div style="margin-top:16px; font-size:14px; color:var(--text); line-height:1.5">
-                @Assignment.Description
+                @CurrentAssignment.Description
             </div>
         }
     </div>
 
     <div class="grid grid-2" style="margin-top:16px">
-        <!-- Блок загрузки -->
         <div class="card">
             <h3>Загрузка работы</h3>
-            
-            <div class="upload-zone" @onclick="() => _fileInputRef?.Click()">
+
+            <div class="upload-zone">
+                <InputFile OnChange="HandleFileSelected"
+                           accept=".pdf,.docx"
+                           class="file-input-overlay" />
                 @if (SelectedFile != null)
                 {
                     <p style="color:var(--burgundy); font-weight:600">
-                        📄 Выбран файл: @SelectedFile.Name
+                        Выбран файл: @SelectedFile.Name
                     </p>
                     <div class="hint">(@((SelectedFile.Size / 1024).ToString("F1")) КБ)</div>
                 }
@@ -73,9 +75,6 @@ else
                     <div class="hint">PDF, DOCX до 20 МБ</div>
                 }
             </div>
-            <!-- Скрытый инпут для файла -->
-            <input type="file" @ref="_fileInputRef" style="display:none" 
-                   @onchange="HandleFileSelected" accept=".pdf,.docx" />
 
             @if (!string.IsNullOrEmpty(UploadError))
             {
@@ -89,7 +88,6 @@ else
             </div>
         </div>
 
-        <!-- История загрузок -->
         <div class="card">
             <h3>История загрузок</h3>
             @if (!Submissions.Any())
@@ -124,15 +122,13 @@ else
 @code {
     [Parameter] public int Id { get; set; }
 
-    private AssignmentDto? Assignment { get; set; }
+    private AssignmentDto? CurrentAssignment { get; set; }
     private List<SubmissionDto> Submissions { get; set; } = new();
-    
+
     private bool Loading { get; set; } = true;
     private string? Error { get; set; }
-    
-    // Для загрузки файла
+
     private Microsoft.AspNetCore.Components.Forms.IBrowserFile? SelectedFile { get; set; }
-    private Microsoft.AspNetCore.Components.ElementReference _fileInputRef;
     private bool IsUploading { get; set; }
     private string? UploadError { get; set; }
 
@@ -147,10 +143,7 @@ else
         Error = null;
         try
         {
-            // 1. Загружаем само задание
-            Assignment = await AssignmentService.GetByIdAsync(Id);
-            
-            // 2. Загружаем историю сдач для этого задания
+            CurrentAssignment = await AssignmentService.GetByIdAsync(Id);
             Submissions = await SubmissionService.GetByAssignmentAsync(Id);
         }
         catch (Exception ex)
@@ -179,7 +172,7 @@ else
             return;
         }
 
-        if (SelectedFile.Size > 20 * 1024 * 1024) // 20 МБ
+        if (SelectedFile.Size > 20 * 1024 * 1024)
         {
             UploadError = "Файл слишком большой (максимум 20 МБ).";
             return;
@@ -195,22 +188,17 @@ else
                 return;
             }
 
-            // Вызываем новый метод сервиса, передавая файл напрямую
             var result = await SubmissionService.CreateWithFileAsync(
-                Id,
-                user.ApplicantId.Value,
-                SelectedFile
-            );
+                Id, user.ApplicantId.Value, SelectedFile);
 
             if (result != null)
             {
-                // Очищаем выбор и обновляем список
                 SelectedFile = null;
                 Submissions.Add(result);
             }
             else
             {
-                UploadError = "Ошибка при загрузке файла на сервер. Проверьте консоль браузера (F12).";
+                UploadError = "Ошибка при загрузке файла на сервер.";
             }
         }
         catch (Exception ex)

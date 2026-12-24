@@ -14,7 +14,7 @@ else if (!string.IsNullOrEmpty(Error))
 {
     <div class="card" style="text-align:center;padding:30px">
         <div style="color:#c0392b;margin-bottom:12px">@Error</div>
-        <button class="btn btn-primary" @onclick="() => Nav.NavigateTo('/student/works')">Вернуться к работам</button>
+        <button class="btn btn-primary" @onclick="GoBackToWorks">Вернуться к работам</button>
     </div>
 }
 else if (Submission == null)
@@ -138,6 +138,10 @@ else
         {
             Loading = false;
         }
+    }
+    private void GoBackToWorks()
+    {
+        Nav.NavigateTo("/student/works");
     }
 
     // Формируем полный URL для скачивания файла с бэкенда

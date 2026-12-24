@@ -14,7 +14,7 @@ else if (!string.IsNullOrEmpty(Error))
 {
     <div class="card" style="text-align:center;padding:30px">
         <div style="color:#c0392b;margin-bottom:12px">@Error</div>
-        <button class="btn btn-primary" @onclick="() => Nav.NavigateTo('/teacher')">Вернуться к заданиям</button>
+        <button class="btn btn-primary" @onclick="GoBackToAssignments">Вернуться к заданиям</button>
     </div>
 }
 else if (Submission == null)
@@ -133,6 +133,10 @@ else
     private string? Error { get; set; }
     private string? SaveMessage { get; set; }
 
+    private void GoBackToAssignments()
+    {
+        Nav.NavigateTo("/teacher");
+    }
     protected override async Task OnInitializedAsync()
     {
         Loading = true;
@@ -161,7 +165,6 @@ else
         SaveMessage = null;
         try
         {
-            // 1. Сохраняем комментарий и меняем статус на Graded (если оценка выставлена)
             var updateDto = new UpdateSubmissionDto
             {
                 Status = Grade.HasValue ? "Graded" : Submission!.Status,
@@ -170,7 +173,6 @@ else
             
             var commentSaved = await SubmissionService.UpdateAsync(Id, updateDto);
             
-            // 2. Если оценка изменилась, сохраняем её отдельно
             if (Grade.HasValue && Grade != Submission?.Grade)
             {
                 var gradeSaved = await SubmissionService.UpdateGradeAsync(Id, Grade.Value);
@@ -184,7 +186,6 @@ else
             if (commentSaved)
             {
                 SaveMessage = "Отзыв успешно опубликован!";
-                // Обновляем локальные данные
                 if (Submission != null)
                 {
                     Submission.TeacherComment = Comment;
