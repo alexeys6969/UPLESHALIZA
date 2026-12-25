@@ -304,6 +304,9 @@ namespace Server.Controllers
         /// <summary>
         /// Получает задания текущего авторизованного преподавателя.
         /// </summary>
+        /// <returns>Список заданий с количеством сданных работ.</returns>
+        /// <response code="200">Список заданий успешно получен.</response>
+        /// <response code="401">Пользователь не авторизован.</response>
         [Authorize(Roles = "Teacher")]
         [HttpGet("my")]
         public async Task<IActionResult> GetMyAssignments()

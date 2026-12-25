@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.JSInterop;
 using WebClient.DTO.Auth;
+using System.Text.Json;
+
 
 namespace WebClient.Services
 {
@@ -19,6 +21,11 @@ namespace WebClient.Services
             _jsRuntime = jsRuntime;
         }
 
+        /// <summary>
+        /// Выполняет авторизацию пользователя и сохраняет токен в sessionStorage.
+        /// </summary>
+        /// <param name="dto">Данные для входа (логин и пароль).</param>
+        /// <returns>Кортеж с данными ответа и ошибкой (если есть).</returns>
         public async Task<(AuthResponseDto? Data, string? Error)> LoginAsync(
             LoginDto dto)
         {
@@ -52,7 +59,6 @@ namespace WebClient.Services
                     return (null, "Сервер вернул некорректный ответ.");
                 }
 
-                // Сохраняем JWT нашего сервера.
                 await _jsRuntime.InvokeVoidAsync(
                     "sessionStorage.setItem",
                     "authToken",
@@ -62,7 +68,7 @@ namespace WebClient.Services
                 await _jsRuntime.InvokeVoidAsync(
                     "sessionStorage.setItem",
                     "authUser",
-                    System.Text.Json.JsonSerializer.Serialize(result.User)
+                    JsonSerializer.Serialize(result.User)
                 );
 
                 return (result, null);
