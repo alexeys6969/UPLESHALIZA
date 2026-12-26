@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Server.Context;
 using Server.DTO.Submissions;
 using Server.Models;
+using Server.Services;
 
 namespace Server.Controllers
 {
@@ -11,11 +12,14 @@ namespace Server.Controllers
     public class CourseworkSubmissionsController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
+        private readonly AIAnalysisService _aiService;
 
         public CourseworkSubmissionsController(
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            AIAnalysisService aiService)
         {
             _context = context;
+            _aiService = aiService;
         }
 
         /// <summary>
@@ -220,6 +224,12 @@ namespace Server.Controllers
                 savedFilePath = dto.FilePath;
             }
 
+            var lastVersion = await _context.CourseworkSubmissions
+                .Where(x => x.AssignmentId == dto.AssignmentId && x.StudentId == dto.StudentId)
+                .OrderByDescending(x => x.VersionNumber)
+                .Select(x => x.VersionNumber)
+                .FirstOrDefaultAsync();
+
             var submission = new CourseworkSubmission
             {
                 AssignmentId = dto.AssignmentId,
@@ -227,7 +237,7 @@ namespace Server.Controllers
                 FilePath = savedFilePath,
                 SubmittedAt = savedFilePath != null ? DateTime.UtcNow : null,
                 Status = savedFilePath == null ? "NotSubmitted" : "Submitted",
-                VersionNumber = 1,
+                VersionNumber = lastVersion + 1,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -338,6 +348,18 @@ namespace Server.Controllers
             if (submission == null)
                 return NotFound(new { message = "Работа не найдена" });
 
+            // Нельзя оценить работу без загруженного файла
+            if (string.IsNullOrEmpty(submission.FilePath))
+            {
+                return BadRequest(new { message = "Нельзя оценить работу без загруженного файла." });
+            }
+
+            // Проверка диапазона оценки
+            if (dto.Grade < 0 || dto.Grade > 100)
+            {
+                return BadRequest(new { message = "Оценка должна быть в диапазоне от 0 до 100." });
+            }
+
             submission.Grade = dto.Grade;
             submission.Status = "Graded";
 
@@ -353,10 +375,10 @@ namespace Server.Controllers
 
         /// <summary>
         /// Изменяет статус отправленной курсовой работы.
+        /// При установке статуса AIReview автоматически запускает
+        /// анализ работы через сервис искусственного интеллекта.
         /// </summary>
         /// <remarks>
-        /// Позволяет изменить этап обработки курсовой работы.
-        ///
         /// Допустимые значения статуса:
         /// - NotSubmitted — работа ещё не отправлена;
         /// - Submitted — работа отправлена студентом;
@@ -364,9 +386,6 @@ namespace Server.Controllers
         /// - TeacherReview — работа ожидает проверки преподавателем;
         /// - RevisionRequired — требуется доработка работы;
         /// - Graded — работа проверена и оценена.
-        ///
-        /// Перед сохранением проверяется, входит ли переданное значение
-        /// в список допустимых статусов.
         /// </remarks>
         /// <param name="id">
         /// Уникальный идентификатор курсовой работы,
@@ -382,15 +401,19 @@ namespace Server.Controllers
         /// Статус успешно изменён.
         /// </response>
         /// <response code="400">
-        /// Передан недопустимый статус.
+        /// Передан недопустимый статус или не удалось извлечь текст из файла.
         /// </response>
         /// <response code="404">
         /// Работа с указанным идентификатором не найдена.
+        /// </response>
+        /// <response code="502">
+        /// Сервис искусственного интеллекта недоступен.
         /// </response>
         [HttpPatch("{id}/status")]
         [ProducesResponseType(typeof(CourseworkSubmission), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> UpdateStatus(
             int id,
             [FromBody] string status)
@@ -403,26 +426,71 @@ namespace Server.Controllers
 
             var allowedStatuses = new[]
             {
-                "NotSubmitted",
-                "Submitted",
-                "AIReview",
-                "TeacherReview",
-                "RevisionRequired",
-                "Graded"
-            };
+        "NotSubmitted",
+        "Submitted",
+        "AIReview",
+        "TeacherReview",
+        "RevisionRequired",
+        "Graded"
+    };
 
             if (!allowedStatuses.Contains(status))
             {
-                return BadRequest(new
-                {
-                    message = "Недопустимый статус"
-                });
+                return BadRequest(new { message = "Недопустимый статус" });
             }
 
             submission.Status = status;
 
-            await _context.SaveChangesAsync();
+            // Если преподаватель запустил ИИ-проверку — анализируем файл
+            if (status == "AIReview" && !string.IsNullOrEmpty(submission.FilePath))
+            {
+                try
+                {
+                    // Получаем полный путь к файлу на сервере
+                    var absolutePath = Path.Combine(
+                        Directory.GetCurrentDirectory(),
+                        "wwwroot",
+                        submission.FilePath.TrimStart('/')
+                    );
 
+                    // Извлекаем текст из PDF или DOCX
+                    var text = TextExtractor.Extract(absolutePath);
+
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        await _context.SaveChangesAsync();
+                        return BadRequest(new { message = "Не удалось извлечь текст из файла." });
+                    }
+
+                    // Отправляем текст в GigaChat
+                    var (score, feedback, model) = await _aiService.AnalyzeAsync(text);
+
+                    // Сохраняем результат проверки в БД
+                    _context.AIReviews.Add(new AIReview
+                    {
+                        SubmissionId = id,
+                        AIScore = score,
+                        FeedbackText = feedback,
+                        AIModelUsed = model,
+                        CreatedAt = DateTime.UtcNow
+                    });
+
+                    // После успешной проверки автоматически меняем статус на "У преподавателя"
+                    submission.Status = "TeacherReview";
+                }
+                catch (Exception ex)
+                {
+                    // Если ИИ недоступен — возвращаем ошибку, но не ломаем запрос
+                    await _context.SaveChangesAsync();
+                    return StatusCode(502, new
+                    {
+                        message = "ИИ-сервис недоступен",
+                        detail = ex.Message
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
             return Ok(submission);
         }
 

@@ -137,6 +137,8 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddHttpClient<AIAnalysisService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped<AIAnalysisService>();
 
 // CORS
 builder.Services.AddCors(options =>

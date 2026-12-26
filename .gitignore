@@ -361,3 +361,24 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# ============================================
+# СЕКРЕТЫ И КОНФИГУРАЦИЯ С ЧУВСТВИТЕЛЬНЫМИ ДАННЫМИ
+# ============================================
+
+# Файлы конфигурации с паролями, ключами API, строками подключения
+Server/appsettings.Development.json
+Server/appsettings.Production.json
+Client/appsettings.Development.json
+Client/appsettings.Production.json
+
+# Загруженные файлы студентов (не коммитить!)
+Server/wwwroot/uploads/
+
+# Файлы с секретами .NET (если используешь dotnet user-secrets)
+**/secrets.json
+**/appsettings.*.json
+
+# Логи и временные файлы
+*.log
+Server/wwwroot/uploads/*
+!Server/wwwroot/uploads/.gitkeep
